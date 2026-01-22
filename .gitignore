@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+
+# Hardhat build artifacts
+artifacts/
+cache/
+typechain-types/
+
+# Environment files (keep .env.example)
+.env
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Coverage
+coverage/
+coverage.json
+
+# Build
+dist/
+build/
+
+# Keys (NEVER commit private keys)
+privatekey
+*.pem
+*.key
+
+# Logs
+*.log
+npm-debug.log*
+
+# Test output
+.nyc_output/
