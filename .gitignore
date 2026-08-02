@@ -31,8 +31,23 @@ build/
 
 # Keys (NEVER commit private keys)
 privatekey
+publickey
 *.pem
 *.key
+
+# Local tooling / caches
+.codegraph/
+.claude/
+__pycache__/
+*.pyc
+
+# Third-party clone (Aintivirus-AI/ai-john-chatbot) — not part of this repo
+ai-john-chatbot/
+
+# Redundant snapshot + local junk
+wattx-llm_genesis.zip
+get-pip.py
+.git.local-backup/
 
 # Logs
 *.log

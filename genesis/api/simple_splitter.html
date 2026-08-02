@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Simple Model Splitter</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: Arial, sans-serif;
+            background: #1a1a2e;
+            color: #fff;
+            min-height: 100vh;
+            padding: 40px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        h1 {
+            color: #00ff88;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .step {
+            background: rgba(255,255,255,0.1);
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 20px;
+        }
+        .step h2 {
+            color: #00ffff;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .step-number {
+            background: #00ff88;
+            color: #000;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 20px;
+        }
+        .big-button {
+            display: block;
+            width: 100%;
+            padding: 20px;
+            font-size: 18px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            margin: 10px 0;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .big-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+        }
+        .big-button.primary {
+            background: linear-gradient(135deg, #00ff88, #00cc6a);
+            color: #000;
+            font-weight: bold;
+        }
+        .big-button.secondary {
+            background: rgba(255,255,255,0.1);
+            color: #fff;
+            border: 2px solid #00ff88;
+        }
+        .big-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .component-list {
+            margin-top: 20px;
+        }
+        .component-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(0,0,0,0.3);
+            padding: 15px 20px;
+            border-radius: 10px;
+            margin: 10px 0;
+        }
+        .component-item .name {
+            font-size: 16px;
+        }
+        .component-item .info {
+            color: #888;
+            font-size: 12px;
+        }
+        .component-item button {
+            background: #0066ff;
+            color: #fff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .component-item button:hover {
+            background: #0088ff;
+        }
+        .status {
+            text-align: center;
+            padding: 20px;
+            color: #888;
+        }
+        .status.success {
+            color: #00ff88;
+        }
+        .status.error {
+            color: #ff4444;
+        }
+        .preview {
+            width: 100%;
+            height: 300px;
+            background: #000;
+            border-radius: 10px;
+            margin-top: 20px;
+        }
+        #preview-canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 10px;
+        }
+        .help-text {
+            color: #888;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Simple Model Splitter</h1>
+
+        <div class="step">
+            <h2><span class="step-number">1</span> Load Your Model</h2>
+            <button class="big-button primary" onclick="loadAssembled()">
+                Load Assembled Model (assembledglb.glb)
+            </button>
+            <p class="help-text">This will load your complete scene with all parts</p>
+        </div>
+
+        <div class="step">
+            <h2><span class="step-number">2</span> Preview</h2>
+            <div class="preview">
+                <canvas id="preview-canvas"></canvas>
+            </div>
+            <div class="status" id="status">Click "Load" to start</div>
+        </div>
+
+        <div class="step">
+            <h2><span class="step-number">3</span> Export Parts</h2>
+            <div id="component-list" class="component-list">
+                <p class="help-text">Load a model first to see its parts</p>
+            </div>
+
+            <button class="big-button primary" id="export-all-btn" onclick="exportAll()" disabled>
+                Download ALL Parts as Separate Files
+            </button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script>
+
+    <script>
+        let scene, camera, renderer, controls;
+        let loadedModel = null;
+        let components = [];
+
+        const gltfLoader = new THREE.GLTFLoader();
+        const gltfExporter = new THREE.GLTFExporter();
+
+        initPreview();
+
+        function initPreview() {
+            const canvas = document.getElementById('preview-canvas');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x222222);
+
+            camera = new THREE.PerspectiveCamera(50, canvas.clientWidth / canvas.clientHeight, 0.1, 1000);
+            camera.position.set(5, 3, 5);
+
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+            renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+
+            controls = new THREE.OrbitControls(camera, canvas);
+            controls.enableDamping = true;
+            controls.autoRotate = true;
+            controls.autoRotateSpeed = 2;
+
+            // Lighting
+            scene.add(new THREE.AmbientLight(0xffffff, 1.5));
+            const light = new THREE.DirectionalLight(0xffffff, 1.5);
+            light.position.set(5, 10, 5);
+            scene.add(light);
+
+            // Grid
+            scene.add(new THREE.GridHelper(10, 10, 0x444444, 0x333333));
+
+            animate();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function setStatus(msg, type = '') {
+            const el = document.getElementById('status');
+            el.textContent = msg;
+            el.className = 'status ' + type;
+        }
+
+        function loadAssembled() {
+            setStatus('Loading...');
+
+            gltfLoader.load(
+                '/assets/3d_models/components/assembledglb.glb',
+                onModelLoaded,
+                (progress) => {
+                    const pct = Math.round(progress.loaded / progress.total * 100);
+                    setStatus(`Loading... ${pct}%`);
+                },
+                (error) => {
+                    setStatus('Error loading file: ' + error.message, 'error');
+                }
+            );
+        }
+
+        function onModelLoaded(gltf) {
+            // Clear previous
+            if (loadedModel) {
+                scene.remove(loadedModel);
+            }
+            components = [];
+
+            loadedModel = gltf.scene;
+
+            // Find all top-level components
+            // Try direct children first
+            loadedModel.children.forEach((child, index) => {
+                const name = child.name || 'Part_' + (index + 1);
+                const meshCount = countMeshes(child);
+                if (meshCount > 0) {
+                    components.push({
+                        object: child,
+                        name: name,
+                        meshCount: meshCount
+                    });
+                }
+            });
+
+            // If only 1 component, look deeper
+            if (components.length <= 1) {
+                components = [];
+                loadedModel.traverse((child) => {
+                    if (child.parent === loadedModel ||
+                        (child.parent && child.parent.parent === loadedModel)) {
+                        if (child !== loadedModel && (child.isMesh || countMeshes(child) > 0)) {
+                            const name = child.name || 'Part_' + (components.length + 1);
+                            // Avoid duplicates
+                            if (!components.find(c => c.object === child)) {
+                                components.push({
+                                    object: child,
+                                    name: name,
+                                    meshCount: countMeshes(child)
+                                });
+                            }
+                        }
+                    }
+                });
+            }
+
+            // Center and add to scene
+            const box = new THREE.Box3().setFromObject(loadedModel);
+            const center = box.getCenter(new THREE.Vector3());
+            loadedModel.position.sub(center);
+            scene.add(loadedModel);
+
+            // Fit camera
+            const size = box.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z);
+            camera.position.set(maxDim * 1.5, maxDim, maxDim * 1.5);
+            controls.target.set(0, 0, 0);
+
+            // Update UI
+            updateComponentList();
+            setStatus(`Found ${components.length} parts ready to export`, 'success');
+            document.getElementById('export-all-btn').disabled = false;
+        }
+
+        function countMeshes(obj) {
+            let count = 0;
+            obj.traverse((child) => {
+                if (child.isMesh) count++;
+            });
+            return count;
+        }
+
+        function updateComponentList() {
+            const container = document.getElementById('component-list');
+
+            if (components.length === 0) {
+                container.innerHTML = '<p class="help-text">No parts found</p>';
+                return;
+            }
+
+            container.innerHTML = components.map((comp, index) => `
+                <div class="component-item">
+                    <div>
+                        <div class="name">${comp.name}</div>
+                        <div class="info">${comp.meshCount} mesh${comp.meshCount !== 1 ? 'es' : ''}</div>
+                    </div>
+                    <button onclick="exportOne(${index})">Export</button>
+                </div>
+            `).join('');
+        }
+
+        function exportOne(index) {
+            const comp = components[index];
+            if (!comp) return;
+
+            const exportScene = new THREE.Scene();
+            const clone = comp.object.clone();
+
+            // Center the clone
+            const box = new THREE.Box3().setFromObject(clone);
+            const center = box.getCenter(new THREE.Vector3());
+            clone.position.sub(center);
+
+            exportScene.add(clone);
+
+            const filename = sanitizeFilename(comp.name) + '.glb';
+
+            gltfExporter.parse(exportScene, (result) => {
+                downloadBlob(result, filename);
+                setStatus(`Exported: ${filename}`, 'success');
+            }, { binary: true });
+        }
+
+        function exportAll() {
+            if (components.length === 0) return;
+
+            setStatus(`Exporting ${components.length} files...`);
+
+            let exported = 0;
+            components.forEach((comp, index) => {
+                setTimeout(() => {
+                    const exportScene = new THREE.Scene();
+                    const clone = comp.object.clone();
+
+                    const box = new THREE.Box3().setFromObject(clone);
+                    const center = box.getCenter(new THREE.Vector3());
+                    clone.position.sub(center);
+
+                    exportScene.add(clone);
+
+                    const filename = sanitizeFilename(comp.name) + '.glb';
+
+                    gltfExporter.parse(exportScene, (result) => {
+                        downloadBlob(result, filename);
+                        exported++;
+                        if (exported === components.length) {
+                            setStatus(`Exported all ${components.length} files!`, 'success');
+                        }
+                    }, { binary: true });
+                }, index * 500); // Stagger downloads
+            });
+        }
+
+        function sanitizeFilename(name) {
+            return name.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 50);
+        }
+
+        function downloadBlob(data, filename) {
+            const blob = new Blob([data], { type: 'application/octet-stream' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>

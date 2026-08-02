@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Resource Sharing - 7-Chain Mining System</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #fff;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            color: #00ff88;
+            margin-bottom: 10px;
+            text-shadow: 0 0 20px rgba(0,255,136,0.5);
+        }
+        .subtitle {
+            text-align: center;
+            color: #888;
+            margin-bottom: 30px;
+        }
+        .card {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 20px;
+            backdrop-filter: blur(10px);
+        }
+        .card h2 {
+            color: #00ffff;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .card h2 .icon { font-size: 24px; }
+
+        /* Chain info banner */
+        .chain-info {
+            background: linear-gradient(135deg, rgba(0,100,255,0.2), rgba(0,50,150,0.2));
+            border: 1px solid rgba(0,150,255,0.3);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+        .chain-map {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .chain-item {
+            background: rgba(0,0,0,0.3);
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .chain-item .resource { color: #00ff88; font-weight: bold; }
+        .chain-item .arrow { color: #666; margin: 0 5px; }
+        .chain-item .chain { color: #00ffff; font-weight: bold; }
+        .chain-item .usage { color: #888; font-size: 11px; margin-top: 5px; }
+
+        /* Resource row with hardware naming */
+        .resource-row {
+            display: grid;
+            grid-template-columns: 50px 200px 1fr 120px 150px 100px;
+            align-items: center;
+            gap: 15px;
+            padding: 15px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+        .resource-row:hover {
+            background: rgba(0,255,136,0.1);
+        }
+        .toggle {
+            position: relative;
+            width: 50px;
+            height: 26px;
+        }
+        .toggle input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: #333;
+            border-radius: 26px;
+            transition: 0.3s;
+        }
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 20px;
+            width: 20px;
+            left: 3px;
+            bottom: 3px;
+            background: #fff;
+            border-radius: 50%;
+            transition: 0.3s;
+        }
+        .toggle input:checked + .toggle-slider {
+            background: #00ff88;
+        }
+        .toggle input:checked + .toggle-slider:before {
+            transform: translateX(24px);
+        }
+        .resource-name {
+            font-weight: 600;
+        }
+        .resource-name small {
+            display: block;
+            color: #888;
+            font-weight: normal;
+            font-size: 12px;
+        }
+        .hardware-input {
+            background: #1a1a2e;
+            border: 1px solid #333;
+            color: #fff;
+            padding: 8px;
+            border-radius: 6px;
+            width: 100%;
+            font-size: 13px;
+        }
+        .hardware-input:focus {
+            outline: none;
+            border-color: #00ff88;
+        }
+        .chain-badge {
+            background: linear-gradient(135deg, #0066ff, #0044aa);
+            color: #fff;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: bold;
+            display: inline-block;
+            margin-top: 4px;
+        }
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .slider {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            border-radius: 4px;
+            background: #333;
+            outline: none;
+        }
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #00ff88;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(0,255,136,0.5);
+        }
+        .slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #00ff88;
+            cursor: pointer;
+        }
+        .percent-value {
+            min-width: 45px;
+            text-align: right;
+            color: #00ff88;
+            font-weight: bold;
+        }
+        select {
+            background: #222;
+            color: #fff;
+            border: 1px solid #444;
+            padding: 8px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            width: 100%;
+        }
+        select:focus {
+            outline: none;
+            border-color: #00ff88;
+        }
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #444;
+        }
+        .status-dot.active {
+            background: #00ff88;
+            box-shadow: 0 0 10px #00ff88;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        .stat-box {
+            background: rgba(0,0,0,0.3);
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        .stat-box .value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #00ff88;
+        }
+        .stat-box .label {
+            color: #888;
+            font-size: 12px;
+            margin-top: 5px;
+        }
+        .btn {
+            background: linear-gradient(135deg, #00ff88, #00cc6a);
+            color: #000;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0,255,136,0.4);
+        }
+        .btn-secondary {
+            background: rgba(255,255,255,0.1);
+            color: #fff;
+        }
+        .btn-secondary:hover {
+            background: rgba(255,255,255,0.2);
+            box-shadow: 0 5px 20px rgba(255,255,255,0.1);
+        }
+        .button-row {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin-top: 30px;
+        }
+        .connection-info {
+            background: rgba(0,255,255,0.1);
+            border: 1px solid rgba(0,255,255,0.3);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+        .connection-info code {
+            background: rgba(0,0,0,0.3);
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-family: monospace;
+            color: #00ffff;
+        }
+        .earnings-preview {
+            background: linear-gradient(135deg, rgba(0,255,136,0.1), rgba(0,204,106,0.1));
+            border: 1px solid rgba(0,255,136,0.3);
+            border-radius: 10px;
+            padding: 20px;
+            text-align: center;
+        }
+        .earnings-preview .amount {
+            font-size: 36px;
+            font-weight: bold;
+            color: #00ff88;
+        }
+        .earnings-preview .period {
+            color: #888;
+        }
+        .chain-rewards {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+        .chain-reward {
+            background: rgba(0,0,0,0.3);
+            padding: 8px 15px;
+            border-radius: 8px;
+            font-size: 12px;
+        }
+        .chain-reward .name { color: #00ffff; }
+        .chain-reward .value { color: #00ff88; font-weight: bold; }
+        .api-status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .api-status .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ff4444;
+        }
+        .api-status .dot.connected {
+            background: #00ff88;
+        }
+        .remote-section {
+            border-top: 1px solid rgba(255,255,255,0.1);
+            margin-top: 20px;
+            padding-top: 20px;
+        }
+        .remote-input {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .remote-input input {
+            flex: 1;
+            padding: 12px;
+            background: #1a1a2e;
+            border: 1px solid #333;
+            color: #fff;
+            border-radius: 8px;
+        }
+        .remote-input input:focus {
+            outline: none;
+            border-color: #00ff88;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>7-Chain Resource Sharing</h1>
+        <p class="subtitle">Share your hardware and mine proofs across the Genesis network</p>
+
+        <!-- Chain Mapping Info -->
+        <div class="chain-info">
+            <strong>How Resources Map to Chains:</strong>
+            <div class="chain-map">
+                <div class="chain-item">
+                    <span class="resource">GPU</span>
+                    <span class="arrow">→</span>
+                    <span class="chain">GPU Chain</span>
+                    <div class="usage">LLM inference, rendering</div>
+                </div>
+                <div class="chain-item">
+                    <span class="resource">CPU</span>
+                    <span class="arrow">→</span>
+                    <span class="chain">CPU Chain</span>
+                    <div class="usage">Hashing, verification</div>
+                </div>
+                <div class="chain-item">
+                    <span class="resource">RAM</span>
+                    <span class="arrow">→</span>
+                    <span class="chain">Memory Chain</span>
+                    <div class="usage">Caching, fast storage</div>
+                </div>
+                <div class="chain-item">
+                    <span class="resource">Storage</span>
+                    <span class="arrow">→</span>
+                    <span class="chain">Storage Chain</span>
+                    <div class="usage">IPFS, file hosting</div>
+                </div>
+                <div class="chain-item">
+                    <span class="resource">Network</span>
+                    <span class="arrow">→</span>
+                    <span class="chain">Network Chain</span>
+                    <div class="usage">P2P relay, bandwidth</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="connection-info">
+            <strong>Node Status:</strong>
+            <span class="status-indicator">
+                <span class="status-dot" id="connection-dot"></span>
+                <span id="connection-status">Initializing...</span>
+            </span>
+            <div class="api-status">
+                <span class="dot" id="api-dot"></span>
+                <span id="api-status">API: checking...</span>
+            </div>
+            <br>
+            <strong>Your Node ID:</strong> <code id="node-id">generating...</code>
+            <br><br>
+            <strong>Node Name:</strong>
+            <input type="text" id="node-name" class="hardware-input" style="width:200px; display:inline-block;" placeholder="My Mining Rig" onchange="updateNodeName()">
+        </div>
+
+        <div class="card">
+            <h2><span class="icon">⛓️</span> Hardware Resources → Chain Mapping</h2>
+            <p style="color:#888; margin-bottom:20px; font-size:14px;">
+                Name your hardware, set sharing limits, and control when each resource mines to its chain.
+            </p>
+
+            <!-- GPU -->
+            <div class="resource-row">
+                <label class="toggle">
+                    <input type="checkbox" id="share-gpu" checked onchange="updateConfig()">
+                    <span class="toggle-slider"></span>
+                </label>
+                <div class="resource-name">
+                    <input type="text" id="gpu-name" class="hardware-input" placeholder="My GPU" value="">
+                    <small id="gpu-info">Detecting...</small>
+                    <span class="chain-badge">→ GPU Chain</span>
+                </div>
+                <div class="slider-container">
+                    <input type="range" class="slider" id="gpu-percent" min="10" max="100" value="50" onchange="updateConfig()">
+                    <span class="percent-value" id="gpu-percent-value">50%</span>
+                </div>
+                <select id="gpu-mode" onchange="updateConfig()">
+                    <option value="idle">Idle Only</option>
+                    <option value="low">Low Priority</option>
+                    <option value="medium" selected>Medium Priority</option>
+                    <option value="high">High Priority</option>
+                </select>
+                <div class="status-indicator">
+                    <span class="status-dot" id="gpu-status"></span>
+                    <span id="gpu-status-text">Idle</span>
+                </div>
+            </div>
+
+            <!-- CPU -->
+            <div class="resource-row">
+                <label class="toggle">
+                    <input type="checkbox" id="share-cpu" checked onchange="updateConfig()">
+                    <span class="toggle-slider"></span>
+                </label>
+                <div class="resource-name">
+                    <input type="text" id="cpu-name" class="hardware-input" placeholder="My CPU" value="">
+                    <small id="cpu-info">Detecting...</small>
+                    <span class="chain-badge">→ CPU Chain</span>
+                </div>
+                <div class="slider-container">
+                    <input type="range" class="slider" id="cpu-percent" min="10" max="100" value="30" onchange="updateConfig()">
+                    <span class="percent-value" id="cpu-percent-value">30%</span>
+                </div>
+                <select id="cpu-mode" onchange="updateConfig()">
+                    <option value="idle" selected>Idle Only</option>
+                    <option value="low">Low Priority</option>
+                    <option value="medium">Medium Priority</option>
+                    <option value="high">High Priority</option>
+                </select>
+                <div class="status-indicator">
+                    <span class="status-dot" id="cpu-status"></span>
+                    <span id="cpu-status-text">Idle</span>
+                </div>
+            </div>
+
+            <!-- RAM -->
+            <div class="resource-row">
+                <label class="toggle">
+                    <input type="checkbox" id="share-ram" onchange="updateConfig()">
+                    <span class="toggle-slider"></span>
+                </label>
+                <div class="resource-name">
+                    <input type="text" id="ram-name" class="hardware-input" placeholder="System RAM" value="">
+                    <small id="ram-info">Detecting...</small>
+                    <span class="chain-badge">→ Memory Chain</span>
+                </div>
+                <div class="slider-container">
+                    <input type="range" class="slider" id="ram-percent" min="10" max="50" value="20" onchange="updateConfig()">
+                    <span class="percent-value" id="ram-percent-value">20%</span>
+                </div>
+                <select id="ram-mode" onchange="updateConfig()">
+                    <option value="idle" selected>Idle Only</option>
+                    <option value="low">Low Priority</option>
+                    <option value="medium">Medium Priority</option>
+                </select>
+                <div class="status-indicator">
+                    <span class="status-dot" id="ram-status"></span>
+                    <span id="ram-status-text">Idle</span>
+                </div>
+            </div>
+
+            <!-- Storage -->
+            <div class="resource-row">
+                <label class="toggle">
+                    <input type="checkbox" id="share-storage" onchange="updateConfig()">
+                    <span class="toggle-slider"></span>
+                </label>
+                <div class="resource-name">
+                    <input type="text" id="storage-name" class="hardware-input" placeholder="My SSD/HDD" value="">
+                    <small id="storage-info">Detecting...</small>
+                    <span class="chain-badge">→ Storage Chain</span>
+                </div>
+                <div class="slider-container">
+                    <input type="range" class="slider" id="storage-percent" min="5" max="50" value="10" onchange="updateConfig()">
+                    <span class="percent-value" id="storage-percent-value">10%</span>
+                </div>
+                <select id="storage-mode" onchange="updateConfig()">
+                    <option value="idle" selected>Idle Only</option>
+                    <option value="low">Low Priority</option>
+                </select>
+                <div class="status-indicator">
+                    <span class="status-dot" id="storage-status"></span>
+                    <span id="storage-status-text">Idle</span>
+                </div>
+            </div>
+
+            <!-- Network -->
+            <div class="resource-row">
+                <label class="toggle">
+                    <input type="checkbox" id="share-network" checked onchange="updateConfig()">
+                    <span class="toggle-slider"></span>
+                </label>
+                <div class="resource-name">
+                    <input type="text" id="network-name" class="hardware-input" placeholder="My Network" value="">
+                    <small id="network-info">Detecting...</small>
+                    <span class="chain-badge">→ Network Chain</span>
+                </div>
+                <div class="slider-container">
+                    <input type="range" class="slider" id="network-percent" min="10" max="80" value="40" onchange="updateConfig()">
+                    <span class="percent-value" id="network-percent-value">40%</span>
+                </div>
+                <select id="network-mode" onchange="updateConfig()">
+                    <option value="idle">Idle Only</option>
+                    <option value="low" selected>Low Priority</option>
+                    <option value="medium">Medium Priority</option>
+                </select>
+                <div class="status-indicator">
+                    <span class="status-dot" id="network-status"></span>
+                    <span id="network-status-text">Idle</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2><span class="icon">💰</span> Chain Rewards Breakdown</h2>
+            <div class="earnings-preview">
+                <div class="amount" id="estimated-earnings">0.00 WATT</div>
+                <div class="period">per hour (estimated based on current config)</div>
+            </div>
+            <div class="chain-rewards">
+                <div class="chain-reward">
+                    <span class="name">GPU Chain:</span>
+                    <span class="value" id="gpu-reward">0.00</span> WATT/hr
+                </div>
+                <div class="chain-reward">
+                    <span class="name">CPU Chain:</span>
+                    <span class="value" id="cpu-reward">0.00</span> WATT/hr
+                </div>
+                <div class="chain-reward">
+                    <span class="name">Memory Chain:</span>
+                    <span class="value" id="ram-reward">0.00</span> WATT/hr
+                </div>
+                <div class="chain-reward">
+                    <span class="name">Storage Chain:</span>
+                    <span class="value" id="storage-reward">0.00</span> WATT/hr
+                </div>
+                <div class="chain-reward">
+                    <span class="name">Network Chain:</span>
+                    <span class="value" id="network-reward">0.00</span> WATT/hr
+                </div>
+            </div>
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <div class="value" id="total-earned">0.00</div>
+                    <div class="label">Total WATT Earned</div>
+                </div>
+                <div class="stat-box">
+                    <div class="value" id="uptime">0h 0m</div>
+                    <div class="label">Uptime</div>
+                </div>
+                <div class="stat-box">
+                    <div class="value" id="blocks-mined">0</div>
+                    <div class="label">Blocks Mined</div>
+                </div>
+                <div class="stat-box">
+                    <div class="value" id="network-nodes">--</div>
+                    <div class="label">Network Nodes</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2><span class="icon">⚙️</span> Advanced Settings</h2>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                <div>
+                    <label style="color: #888; display: block; margin-bottom: 8px;">Max Temperature (°C)</label>
+                    <input type="number" id="max-temp" value="80" min="60" max="95" style="width: 100%; padding: 10px; background: #222; border: 1px solid #444; border-radius: 8px; color: #fff;">
+                </div>
+                <div>
+                    <label style="color: #888; display: block; margin-bottom: 8px;">Power Limit</label>
+                    <select id="power-limit" style="width: 100%;">
+                        <option value="50">50% (Eco)</option>
+                        <option value="75">75% (Balanced)</option>
+                        <option value="100" selected>100% (Full)</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="color: #888; display: block; margin-bottom: 8px;">Schedule</label>
+                    <select id="schedule-enabled" style="width: 100%;" onchange="toggleSchedule()">
+                        <option value="false" selected>Always On</option>
+                        <option value="true">Custom Schedule</option>
+                    </select>
+                </div>
+                <div id="schedule-times" style="display:none;">
+                    <label style="color: #888; display: block; margin-bottom: 8px;">Schedule Hours</label>
+                    <div style="display:flex; gap:10px; align-items:center;">
+                        <input type="time" id="schedule-start" value="22:00" style="padding:8px; background:#222; border:1px solid #444; border-radius:6px; color:#fff;">
+                        <span>to</span>
+                        <input type="time" id="schedule-end" value="06:00" style="padding:8px; background:#222; border:1px solid #444; border-radius:6px; color:#fff;">
+                    </div>
+                </div>
+                <div>
+                    <label style="color: #888; display: block; margin-bottom: 8px;">Auto-pause on activity</label>
+                    <select id="auto-pause" style="width: 100%;">
+                        <option value="true" selected>Yes</option>
+                        <option value="false">No</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Remote Node Connection -->
+            <div class="remote-section">
+                <h3 style="color:#00ffff; margin-bottom:15px;">Connect to Remote API</h3>
+                <p style="color:#888; font-size:13px; margin-bottom:10px;">
+                    Connect this node to a remote Genesis API server to share resources across machines.
+                </p>
+                <div class="remote-input">
+                    <input type="text" id="remote-api" placeholder="http://192.168.1.100:8000" value="">
+                    <button class="btn btn-secondary" onclick="connectRemote()">Connect</button>
+                </div>
+                <div id="remote-status" style="margin-top:10px; color:#888;"></div>
+            </div>
+        </div>
+
+        <!-- NFT Staking Section -->
+        <div class="card">
+            <h2><span class="icon">🎮</span> NFT Staking - Hash Power to Stake Weight</h2>
+            <p style="color:#888; margin-bottom:20px; font-size:14px;">
+                Pair your Mining Game NFTs to convert their hashrate into stake weight on PoS chains.
+                Higher hashrate NFTs = more stake weight = more rewards.
+            </p>
+
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:20px;">
+                <div>
+                    <label style="color:#888; display:block; margin-bottom:8px;">Your Wallet Address</label>
+                    <input type="text" id="stake-wallet" class="hardware-input" placeholder="0x..." style="width:100%;">
+                </div>
+                <div>
+                    <label style="color:#888; display:block; margin-bottom:8px;">NFT Token ID</label>
+                    <input type="number" id="stake-token-id" class="hardware-input" placeholder="1" min="1" style="width:100%;">
+                </div>
+            </div>
+
+            <div style="margin-top:15px;">
+                <label style="color:#888; display:block; margin-bottom:8px;">Stake on Chains</label>
+                <div style="display:flex; gap:15px; flex-wrap:wrap;">
+                    <label style="cursor:pointer;"><input type="checkbox" id="stake-gpu" checked> GPU Chain</label>
+                    <label style="cursor:pointer;"><input type="checkbox" id="stake-cpu" checked> CPU Chain</label>
+                    <label style="cursor:pointer;"><input type="checkbox" id="stake-storage"> Storage (WATTx)</label>
+                    <label style="cursor:pointer;"><input type="checkbox" id="stake-network"> Network (bitnet)</label>
+                    <label style="cursor:pointer;"><input type="checkbox" id="stake-memory"> Memory Chain</label>
+                </div>
+            </div>
+
+            <div style="margin-top:15px;">
+                <label style="color:#888; display:block; margin-bottom:8px;">Lock Duration (bonus stake weight)</label>
+                <select id="stake-lock" style="width:200px;">
+                    <option value="0">No lock (no bonus)</option>
+                    <option value="30">30 days (+2% bonus)</option>
+                    <option value="90">90 days (+6% bonus)</option>
+                    <option value="180">180 days (+12% bonus)</option>
+                    <option value="365">1 year (+25% bonus)</option>
+                </select>
+            </div>
+
+            <div style="display:flex; gap:10px; margin-top:20px;">
+                <button class="btn" onclick="stakeNFT()">Stake NFT</button>
+                <button class="btn btn-secondary" onclick="loadMyStakes()">View My Stakes</button>
+                <button class="btn btn-secondary" onclick="claimRewards()">Claim Rewards</button>
+            </div>
+
+            <div id="stake-result" style="margin-top:15px; padding:15px; background:rgba(0,0,0,0.3); border-radius:10px; display:none;"></div>
+
+            <!-- Staked NFTs List -->
+            <div id="staked-nfts" style="margin-top:20px; display:none;">
+                <h3 style="color:#00ffff; margin-bottom:15px;">Your Staked NFTs</h3>
+                <div id="staked-nfts-list"></div>
+            </div>
+        </div>
+
+        <div class="button-row">
+            <button class="btn btn-secondary" onclick="saveConfig()">Save Configuration</button>
+            <button class="btn" id="start-btn" onclick="toggleSharing()">Start Mining</button>
+        </div>
+    </div>
+
+    <script>
+        let isSharing = false;
+        let nodeId = null;
+        let startTime = null;
+        let config = {};
+        let apiConnected = false;
+        let remoteApi = '';
+
+        // Chain multipliers for reward calculation
+        const CHAIN_MULTIPLIERS = {
+            gpu: 2.0,      // GPU work is most valuable
+            cpu: 1.0,      // Base rate
+            ram: 0.8,      // Memory
+            storage: 0.5,  // Storage is cheap
+            network: 1.5   // Network helps the whole system
+        };
+
+        const MODE_MULTIPLIERS = {
+            idle: 0.3,
+            low: 0.5,
+            medium: 0.8,
+            high: 1.0
+        };
+
+        // Generate node ID
+        function generateNodeId() {
+            const chars = 'abcdef0123456789';
+            let id = '';
+            for (let i = 0; i < 16; i++) {
+                id += chars[Math.floor(Math.random() * chars.length)];
+            }
+            return id;
+        }
+
+        // Check API connection
+        async function checkApi() {
+            const apiDot = document.getElementById('api-dot');
+            const apiStatus = document.getElementById('api-status');
+            const baseUrl = remoteApi || '';
+
+            try {
+                const response = await fetch(baseUrl + '/health', { timeout: 3000 });
+                if (response.ok) {
+                    apiConnected = true;
+                    apiDot.classList.add('connected');
+                    apiStatus.textContent = 'API: Connected' + (remoteApi ? ' (remote)' : '');
+                    document.getElementById('connection-dot').classList.add('active');
+                    document.getElementById('connection-status').textContent = 'Connected to Genesis Network';
+                    return true;
+                }
+            } catch (e) {}
+
+            apiConnected = false;
+            apiDot.classList.remove('connected');
+            apiStatus.textContent = 'API: Offline (will work locally)';
+            document.getElementById('connection-dot').classList.remove('active');
+            document.getElementById('connection-status').textContent = 'Running in offline mode';
+            return false;
+        }
+
+        // Connect to remote API
+        async function connectRemote() {
+            const input = document.getElementById('remote-api');
+            const statusDiv = document.getElementById('remote-status');
+            remoteApi = input.value.replace(/\/$/, ''); // Remove trailing slash
+
+            statusDiv.textContent = 'Connecting...';
+            statusDiv.style.color = '#888';
+
+            try {
+                const response = await fetch(remoteApi + '/health');
+                if (response.ok) {
+                    statusDiv.textContent = 'Connected to remote API!';
+                    statusDiv.style.color = '#00ff88';
+                    localStorage.setItem('remoteApi', remoteApi);
+                    await checkApi();
+                } else {
+                    statusDiv.textContent = 'Failed to connect - invalid response';
+                    statusDiv.style.color = '#ff4444';
+                }
+            } catch (e) {
+                statusDiv.textContent = 'Failed to connect - ' + e.message;
+                statusDiv.style.color = '#ff4444';
+            }
+        }
+
+        // Detect hardware
+        async function detectHardware() {
+            // GPU info (WebGL)
+            const canvas = document.createElement('canvas');
+            const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+            if (gl) {
+                const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+                if (debugInfo) {
+                    const gpu = gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL);
+                    document.getElementById('gpu-info').textContent = gpu.substring(0, 35);
+                    if (!document.getElementById('gpu-name').value) {
+                        document.getElementById('gpu-name').value = gpu.split('/')[0].trim().substring(0, 25);
+                    }
+                }
+            }
+
+            // CPU info (cores)
+            const cores = navigator.hardwareConcurrency || 4;
+            document.getElementById('cpu-info').textContent = cores + ' cores';
+            if (!document.getElementById('cpu-name').value) {
+                document.getElementById('cpu-name').value = cores + '-Core CPU';
+            }
+
+            // RAM (approximate)
+            if (navigator.deviceMemory) {
+                document.getElementById('ram-info').textContent = navigator.deviceMemory + ' GB';
+                if (!document.getElementById('ram-name').value) {
+                    document.getElementById('ram-name').value = navigator.deviceMemory + 'GB RAM';
+                }
+            }
+
+            // Storage (estimate)
+            if (navigator.storage && navigator.storage.estimate) {
+                const estimate = await navigator.storage.estimate();
+                const gb = (estimate.quota / (1024 * 1024 * 1024)).toFixed(1);
+                document.getElementById('storage-info').textContent = gb + ' GB available';
+                if (!document.getElementById('storage-name').value) {
+                    document.getElementById('storage-name').value = 'SSD (' + gb + 'GB)';
+                }
+            }
+
+            // Network
+            if (navigator.connection) {
+                const conn = navigator.connection;
+                const speed = conn.downlink || '?';
+                document.getElementById('network-info').textContent = speed + ' Mbps ' + (conn.effectiveType || '');
+                if (!document.getElementById('network-name').value) {
+                    document.getElementById('network-name').value = speed + 'Mbps Connection';
+                }
+            }
+        }
+
+        // Toggle schedule visibility
+        function toggleSchedule() {
+            const enabled = document.getElementById('schedule-enabled').value === 'true';
+            document.getElementById('schedule-times').style.display = enabled ? 'block' : 'none';
+        }
+
+        // Update slider values display
+        function updateSliderDisplays() {
+            ['gpu', 'cpu', 'ram', 'storage', 'network'].forEach(resource => {
+                const slider = document.getElementById(resource + '-percent');
+                const display = document.getElementById(resource + '-percent-value');
+                if (slider && display) {
+                    display.textContent = slider.value + '%';
+                }
+            });
+        }
+
+        // Update config and estimated earnings
+        function updateConfig() {
+            updateSliderDisplays();
+
+            config = {
+                gpu_enabled: document.getElementById('share-gpu').checked,
+                gpu_percent: parseInt(document.getElementById('gpu-percent').value),
+                gpu_mode: document.getElementById('gpu-mode').value,
+                cpu_enabled: document.getElementById('share-cpu').checked,
+                cpu_percent: parseInt(document.getElementById('cpu-percent').value),
+                cpu_mode: document.getElementById('cpu-mode').value,
+                ram_enabled: document.getElementById('share-ram').checked,
+                ram_percent: parseInt(document.getElementById('ram-percent').value),
+                ram_mode: document.getElementById('ram-mode').value,
+                storage_enabled: document.getElementById('share-storage').checked,
+                storage_percent: parseInt(document.getElementById('storage-percent').value),
+                storage_mode: document.getElementById('storage-mode').value,
+                network_enabled: document.getElementById('share-network').checked,
+                network_percent: parseInt(document.getElementById('network-percent').value),
+                network_mode: document.getElementById('network-mode').value,
+                max_temp: parseInt(document.getElementById('max-temp').value),
+                power_limit: parseInt(document.getElementById('power-limit').value),
+                schedule_enabled: document.getElementById('schedule-enabled').value === 'true',
+                schedule_start: document.getElementById('schedule-start').value,
+                schedule_end: document.getElementById('schedule-end').value,
+                auto_pause_on_activity: document.getElementById('auto-pause').value === 'true',
+                hardware_names: {
+                    gpu: document.getElementById('gpu-name').value,
+                    cpu: document.getElementById('cpu-name').value,
+                    ram: document.getElementById('ram-name').value,
+                    storage: document.getElementById('storage-name').value,
+                    network: document.getElementById('network-name').value
+                }
+            };
+
+            // Calculate per-chain rewards
+            let totalEarnings = 0;
+            const chainRewards = {};
+
+            ['gpu', 'cpu', 'ram', 'storage', 'network'].forEach(resource => {
+                const enabled = config[resource + '_enabled'];
+                const percent = config[resource + '_percent'];
+                const mode = config[resource + '_mode'];
+
+                if (enabled) {
+                    const baseRate = (resource === 'gpu') ? 10 : (resource === 'cpu') ? 3 : (resource === 'network') ? 2 : 1;
+                    const reward = (percent / 100) * baseRate * CHAIN_MULTIPLIERS[resource] * MODE_MULTIPLIERS[mode];
+                    chainRewards[resource] = reward;
+                    totalEarnings += reward;
+                } else {
+                    chainRewards[resource] = 0;
+                }
+
+                document.getElementById(resource + '-reward').textContent = chainRewards[resource].toFixed(2);
+            });
+
+            // Apply power limit modifier
+            const powerMod = config.power_limit / 100;
+            totalEarnings *= powerMod;
+
+            document.getElementById('estimated-earnings').textContent = totalEarnings.toFixed(2) + ' WATT';
+        }
+
+        // Toggle sharing on/off
+        async function toggleSharing() {
+            isSharing = !isSharing;
+            const btn = document.getElementById('start-btn');
+
+            if (isSharing) {
+                btn.textContent = 'Stop Mining';
+                btn.style.background = 'linear-gradient(135deg, #ff4444, #cc0000)';
+                startTime = Date.now();
+                updateStats();
+
+                // Activate resource indicators
+                ['gpu', 'cpu', 'ram', 'storage', 'network'].forEach(r => {
+                    const checkbox = document.getElementById('share-' + r);
+                    const statusDot = document.getElementById(r + '-status');
+                    const statusText = document.getElementById(r + '-status-text');
+                    if (checkbox && checkbox.checked && statusDot) {
+                        statusDot.classList.add('active');
+                        statusText.textContent = 'Mining';
+                    }
+                });
+
+                // Start sharing via API
+                await startSharing();
+            } else {
+                btn.textContent = 'Start Mining';
+                btn.style.background = 'linear-gradient(135deg, #00ff88, #00cc6a)';
+
+                // Deactivate resource indicators
+                ['gpu', 'cpu', 'ram', 'storage', 'network'].forEach(r => {
+                    const statusDot = document.getElementById(r + '-status');
+                    const statusText = document.getElementById(r + '-status-text');
+                    if (statusDot) {
+                        statusDot.classList.remove('active');
+                        statusText.textContent = 'Idle';
+                    }
+                });
+
+                // Stop sharing via API
+                await stopSharing();
+            }
+        }
+
+        // Start sharing via API
+        async function startSharing() {
+            if (!apiConnected) return;
+
+            const baseUrl = remoteApi || '';
+            try {
+                // First save config
+                await fetch(baseUrl + '/api/resource/config/' + nodeId, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(config)
+                });
+
+                // Then start sharing
+                const response = await fetch(baseUrl + '/api/resource/start/' + nodeId, {
+                    method: 'POST'
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    console.log('Started sharing:', data);
+                }
+            } catch (e) {
+                console.log('API error:', e);
+            }
+        }
+
+        // Stop sharing via API
+        async function stopSharing() {
+            if (!apiConnected) return;
+
+            const baseUrl = remoteApi || '';
+            try {
+                const response = await fetch(baseUrl + '/api/resource/stop/' + nodeId, {
+                    method: 'POST'
+                });
+                if (response.ok) {
+                    console.log('Stopped sharing');
+                }
+            } catch (e) {
+                console.log('API error:', e);
+            }
+        }
+
+        // Update stats periodically
+        function updateStats() {
+            if (!isSharing) return;
+
+            // Uptime
+            const elapsed = Date.now() - startTime;
+            const hours = Math.floor(elapsed / 3600000);
+            const minutes = Math.floor((elapsed % 3600000) / 60000);
+            document.getElementById('uptime').textContent = hours + 'h ' + minutes + 'm';
+
+            // Simulated earnings
+            const hourlyRate = parseFloat(document.getElementById('estimated-earnings').textContent);
+            const earned = (elapsed / 3600000) * hourlyRate;
+            document.getElementById('total-earned').textContent = earned.toFixed(4);
+
+            // Simulated blocks
+            document.getElementById('blocks-mined').textContent = Math.floor(elapsed / 30000);
+
+            setTimeout(updateStats, 1000);
+        }
+
+        // Fetch network stats
+        async function fetchNetworkStats() {
+            if (!apiConnected) return;
+
+            const baseUrl = remoteApi || '';
+            try {
+                const response = await fetch(baseUrl + '/api/resource/stats');
+                if (response.ok) {
+                    const data = await response.json();
+                    document.getElementById('network-nodes').textContent = data.total_nodes || '--';
+                }
+            } catch (e) {}
+        }
+
+        // Save config
+        async function saveConfig() {
+            // Save locally
+            localStorage.setItem('resourceConfig', JSON.stringify(config));
+
+            // Save to API if connected
+            if (apiConnected) {
+                const baseUrl = remoteApi || '';
+                try {
+                    await fetch(baseUrl + '/api/resource/config/' + nodeId, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(config)
+                    });
+                    alert('Configuration saved to Genesis network!');
+                } catch (e) {
+                    alert('Configuration saved locally!');
+                }
+            } else {
+                alert('Configuration saved locally!');
+            }
+        }
+
+        // Update node name
+        function updateNodeName() {
+            const name = document.getElementById('node-name').value;
+            localStorage.setItem('nodeName', name);
+        }
+
+        // Load saved config
+        function loadConfig() {
+            const saved = localStorage.getItem('resourceConfig');
+            const savedName = localStorage.getItem('nodeName');
+            const savedRemote = localStorage.getItem('remoteApi');
+
+            if (savedName) {
+                document.getElementById('node-name').value = savedName;
+            }
+
+            if (savedRemote) {
+                document.getElementById('remote-api').value = savedRemote;
+                remoteApi = savedRemote;
+            }
+
+            if (saved) {
+                const c = JSON.parse(saved);
+
+                // Restore checkbox states
+                if (c.gpu_enabled !== undefined) document.getElementById('share-gpu').checked = c.gpu_enabled;
+                if (c.cpu_enabled !== undefined) document.getElementById('share-cpu').checked = c.cpu_enabled;
+                if (c.ram_enabled !== undefined) document.getElementById('share-ram').checked = c.ram_enabled;
+                if (c.storage_enabled !== undefined) document.getElementById('share-storage').checked = c.storage_enabled;
+                if (c.network_enabled !== undefined) document.getElementById('share-network').checked = c.network_enabled;
+
+                // Restore slider values
+                if (c.gpu_percent) document.getElementById('gpu-percent').value = c.gpu_percent;
+                if (c.cpu_percent) document.getElementById('cpu-percent').value = c.cpu_percent;
+                if (c.ram_percent) document.getElementById('ram-percent').value = c.ram_percent;
+                if (c.storage_percent) document.getElementById('storage-percent').value = c.storage_percent;
+                if (c.network_percent) document.getElementById('network-percent').value = c.network_percent;
+
+                // Restore modes
+                if (c.gpu_mode) document.getElementById('gpu-mode').value = c.gpu_mode;
+                if (c.cpu_mode) document.getElementById('cpu-mode').value = c.cpu_mode;
+                if (c.ram_mode) document.getElementById('ram-mode').value = c.ram_mode;
+                if (c.storage_mode) document.getElementById('storage-mode').value = c.storage_mode;
+                if (c.network_mode) document.getElementById('network-mode').value = c.network_mode;
+
+                // Restore hardware names
+                if (c.hardware_names) {
+                    if (c.hardware_names.gpu) document.getElementById('gpu-name').value = c.hardware_names.gpu;
+                    if (c.hardware_names.cpu) document.getElementById('cpu-name').value = c.hardware_names.cpu;
+                    if (c.hardware_names.ram) document.getElementById('ram-name').value = c.hardware_names.ram;
+                    if (c.hardware_names.storage) document.getElementById('storage-name').value = c.hardware_names.storage;
+                    if (c.hardware_names.network) document.getElementById('network-name').value = c.hardware_names.network;
+                }
+
+                // Restore advanced settings
+                if (c.max_temp) document.getElementById('max-temp').value = c.max_temp;
+                if (c.power_limit) document.getElementById('power-limit').value = c.power_limit;
+                if (c.schedule_enabled !== undefined) {
+                    document.getElementById('schedule-enabled').value = c.schedule_enabled.toString();
+                    toggleSchedule();
+                }
+                if (c.schedule_start) document.getElementById('schedule-start').value = c.schedule_start;
+                if (c.schedule_end) document.getElementById('schedule-end').value = c.schedule_end;
+                if (c.auto_pause_on_activity !== undefined) {
+                    document.getElementById('auto-pause').value = c.auto_pause_on_activity.toString();
+                }
+            }
+        }
+
+        // Initialize
+        async function init() {
+            nodeId = localStorage.getItem('nodeId') || generateNodeId();
+            localStorage.setItem('nodeId', nodeId);
+            document.getElementById('node-id').textContent = nodeId;
+
+            loadConfig();
+            await detectHardware();
+            updateConfig();
+            await checkApi();
+            fetchNetworkStats();
+
+            // Add event listeners for sliders
+            document.querySelectorAll('.slider').forEach(slider => {
+                slider.addEventListener('input', updateConfig);
+            });
+
+            // Periodic API check and stats update
+            setInterval(checkApi, 30000);
+            setInterval(fetchNetworkStats, 60000);
+        }
+
+        init();
+
+        // ═══════════════════════════════════════════════════════════════
+        // NFT STAKING FUNCTIONS
+        // ═══════════════════════════════════════════════════════════════
+
+        async function stakeNFT() {
+            const wallet = document.getElementById('stake-wallet').value.trim();
+            const tokenId = parseInt(document.getElementById('stake-token-id').value);
+            const lockDays = parseInt(document.getElementById('stake-lock').value);
+
+            if (!wallet || !tokenId) {
+                alert('Please enter wallet address and token ID');
+                return;
+            }
+
+            // Get selected chains
+            const chains = [];
+            if (document.getElementById('stake-gpu').checked) chains.push('gpu');
+            if (document.getElementById('stake-cpu').checked) chains.push('cpu');
+            if (document.getElementById('stake-storage').checked) chains.push('storage');
+            if (document.getElementById('stake-network').checked) chains.push('network');
+            if (document.getElementById('stake-memory').checked) chains.push('memory');
+
+            if (chains.length === 0) {
+                alert('Please select at least one chain to stake on');
+                return;
+            }
+
+            const resultDiv = document.getElementById('stake-result');
+            resultDiv.style.display = 'block';
+            resultDiv.innerHTML = '<span style="color:#888;">Staking NFT...</span>';
+
+            const baseUrl = remoteApi || '';
+            try {
+                const response = await fetch(baseUrl + '/api/nft-stake/pair', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        wallet: wallet,
+                        token_id: tokenId,
+                        chains: chains,
+                        lock_duration_days: lockDays
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    resultDiv.innerHTML = `
+                        <div style="color:#00ff88; font-size:18px; margin-bottom:10px;">NFT Staked Successfully!</div>
+                        <div><strong>NFT:</strong> ${data.nft_name}</div>
+                        <div><strong>Hashrate:</strong> ${data.hashrate} H/s</div>
+                        <div><strong>Efficiency:</strong> ${(data.efficiency * 100).toFixed(1)}%</div>
+                        <div><strong>Stake Weight:</strong> ${data.stake_weight.toLocaleString()}</div>
+                        <div><strong>Chains:</strong> ${data.chains.join(', ')}</div>
+                        <div style="color:#888; margin-top:10px;">
+                            Efficiency Bonus: ${data.bonuses.efficiency_bonus} |
+                            Lock Bonus: ${data.bonuses.lock_bonus}
+                        </div>
+                    `;
+                    localStorage.setItem('stakeWallet', wallet);
+                    loadMyStakes();
+                } else {
+                    resultDiv.innerHTML = `<span style="color:#ff4444;">Error: ${data.detail || 'Failed to stake'}</span>`;
+                }
+            } catch (e) {
+                resultDiv.innerHTML = `<span style="color:#ff4444;">Error: ${e.message}</span>`;
+            }
+        }
+
+        async function loadMyStakes() {
+            const wallet = document.getElementById('stake-wallet').value.trim() || localStorage.getItem('stakeWallet');
+            if (!wallet) {
+                alert('Please enter your wallet address');
+                return;
+            }
+
+            document.getElementById('stake-wallet').value = wallet;
+
+            const baseUrl = remoteApi || '';
+            try {
+                const response = await fetch(baseUrl + '/api/nft-stake/wallet/' + wallet);
+                const data = await response.json();
+
+                const container = document.getElementById('staked-nfts');
+                const list = document.getElementById('staked-nfts-list');
+
+                if (data.nfts && data.nfts.length > 0) {
+                    container.style.display = 'block';
+                    list.innerHTML = data.nfts.map(nft => `
+                        <div style="background:rgba(0,100,255,0.1); border:1px solid rgba(0,150,255,0.3); border-radius:10px; padding:15px; margin-bottom:10px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <div>
+                                    <strong style="color:#00ffff;">${nft.name}</strong>
+                                    <span style="color:#888;"> (Token #${nft.token_id})</span>
+                                </div>
+                                <button class="btn btn-secondary" style="padding:8px 15px; font-size:12px;" onclick="unstakeNFT('${wallet}', ${nft.token_id})">Unstake</button>
+                            </div>
+                            <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin-top:10px;">
+                                <div><span style="color:#888;">Hashrate:</span> <strong style="color:#00ff88;">${nft.hashrate}</strong></div>
+                                <div><span style="color:#888;">Efficiency:</span> <strong style="color:#00ff88;">${(nft.efficiency * 100).toFixed(0)}%</strong></div>
+                                <div><span style="color:#888;">Stake Weight:</span> <strong style="color:#00ff88;">${nft.stake_weight.toLocaleString()}</strong></div>
+                                <div><span style="color:#888;">Chains:</span> <strong style="color:#00ffff;">${nft.chains.join(', ')}</strong></div>
+                            </div>
+                        </div>
+                    `).join('');
+
+                    // Show totals
+                    list.innerHTML += `
+                        <div style="margin-top:15px; padding:15px; background:rgba(0,255,136,0.1); border:1px solid rgba(0,255,136,0.3); border-radius:10px;">
+                            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:20px; text-align:center;">
+                                <div>
+                                    <div style="font-size:24px; color:#00ff88; font-weight:bold;">${data.nfts.length}</div>
+                                    <div style="color:#888; font-size:12px;">Staked NFTs</div>
+                                </div>
+                                <div>
+                                    <div style="font-size:24px; color:#00ff88; font-weight:bold;">${data.total_stake.toLocaleString()}</div>
+                                    <div style="color:#888; font-size:12px;">Total Stake Weight</div>
+                                </div>
+                                <div>
+                                    <div style="font-size:24px; color:#00ff88; font-weight:bold;">${data.total_earned.toFixed(4)}</div>
+                                    <div style="color:#888; font-size:12px;">WATT Earned</div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    container.style.display = 'block';
+                    list.innerHTML = '<div style="color:#888; text-align:center; padding:20px;">No NFTs staked yet</div>';
+                }
+            } catch (e) {
+                console.log('Error loading stakes:', e);
+            }
+        }
+
+        async function unstakeNFT(wallet, tokenId) {
+            if (!confirm(`Unstake Token #${tokenId}?`)) return;
+
+            const baseUrl = remoteApi || '';
+            try {
+                const response = await fetch(baseUrl + '/api/nft-stake/unpair', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ wallet, token_id: tokenId })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    alert('NFT unstaked successfully!');
+                    loadMyStakes();
+                } else {
+                    alert('Error: ' + (data.detail || 'Failed to unstake'));
+                }
+            } catch (e) {
+                alert('Error: ' + e.message);
+            }
+        }
+
+        async function claimRewards() {
+            const wallet = document.getElementById('stake-wallet').value.trim() || localStorage.getItem('stakeWallet');
+            if (!wallet) {
+                alert('Please enter your wallet address');
+                return;
+            }
+
+            const baseUrl = remoteApi || '';
+            try {
+                const response = await fetch(baseUrl + '/api/nft-stake/claim-rewards/' + wallet, {
+                    method: 'POST'
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    alert(`Claimed ${data.claimed_amount.toFixed(4)} WATT!\nTotal earned: ${data.total_earned.toFixed(4)} WATT`);
+                    loadMyStakes();
+                } else {
+                    alert(data.message || 'No rewards to claim yet');
+                }
+            } catch (e) {
+                alert('Error: ' + e.message);
+            }
+        }
+    </script>
+</body>
+</html>

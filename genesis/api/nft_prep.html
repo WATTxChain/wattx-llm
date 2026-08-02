@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>NFT Component Prep - Mining Game</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: Arial, sans-serif;
+            background: #1a1a2e;
+            color: #fff;
+            min-height: 100vh;
+        }
+        .layout {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            height: 100vh;
+        }
+        .sidebar {
+            background: #16213e;
+            padding: 20px;
+            overflow-y: auto;
+            border-right: 2px solid #00ff88;
+        }
+        .main {
+            display: flex;
+            flex-direction: column;
+        }
+        .preview {
+            flex: 1;
+            background: #000;
+        }
+        #preview-canvas {
+            width: 100%;
+            height: 100%;
+        }
+        .controls {
+            background: #16213e;
+            padding: 20px;
+            border-top: 2px solid #00ff88;
+        }
+        h1 {
+            color: #00ff88;
+            font-size: 20px;
+            margin-bottom: 20px;
+        }
+        h2 {
+            color: #00ffff;
+            font-size: 16px;
+            margin: 20px 0 10px 0;
+        }
+        .file-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .file-item {
+            padding: 10px;
+            margin: 5px 0;
+            background: rgba(0,0,0,0.3);
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 13px;
+        }
+        .file-item:hover {
+            background: rgba(0,255,136,0.2);
+        }
+        .file-item.selected {
+            background: rgba(0,255,136,0.3);
+            border: 1px solid #00ff88;
+        }
+        .file-item.done {
+            border-left: 4px solid #00ff88;
+        }
+        .file-item.new-collection {
+            border-left: 4px solid #ff8800;
+        }
+        .file-item .status {
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: #333;
+        }
+        .file-item .status.done {
+            background: #00ff88;
+            color: #000;
+        }
+        .form-group {
+            margin: 15px 0;
+        }
+        .form-group label {
+            display: block;
+            color: #888;
+            margin-bottom: 5px;
+            font-size: 14px;
+        }
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 12px;
+            background: #222;
+            border: 1px solid #444;
+            color: #fff;
+            border-radius: 8px;
+            font-size: 16px;
+        }
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: #00ff88;
+        }
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            margin: 5px;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #00ff88, #00cc6a);
+            color: #000;
+        }
+        .btn-secondary {
+            background: #333;
+            color: #fff;
+            border: 1px solid #00ff88;
+        }
+        .btn-orange {
+            background: linear-gradient(135deg, #ff8800, #cc6600);
+            color: #fff;
+        }
+        .btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+        .btn-row {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .current-info {
+            background: rgba(0,255,255,0.1);
+            border: 1px solid rgba(0,255,255,0.3);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+        .current-info .filename {
+            font-size: 18px;
+            color: #00ffff;
+            margin-bottom: 10px;
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid #333;
+        }
+        .stat-box {
+            background: rgba(0,0,0,0.3);
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .stat-box .value {
+            font-size: 24px;
+            color: #00ff88;
+            font-weight: bold;
+        }
+        .stat-box .label {
+            font-size: 11px;
+            color: #888;
+        }
+        .nav-buttons {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 15px;
+        }
+        .component-types {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 5px;
+            margin-top: 10px;
+        }
+        .component-types label {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            padding: 8px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .component-types label:hover {
+            background: rgba(0,255,136,0.2);
+        }
+    </style>
+</head>
+<body>
+    <div class="layout">
+        <div class="sidebar">
+            <h1>NFT Component Prep</h1>
+
+            <div class="stats">
+                <div class="stat-box">
+                    <div class="value" id="total-count">0</div>
+                    <div class="label">Total Parts</div>
+                </div>
+                <div class="stat-box">
+                    <div class="value" id="done-count">0</div>
+                    <div class="label">Named</div>
+                </div>
+                <div class="stat-box">
+                    <div class="value" id="existing-count">0</div>
+                    <div class="label">Existing Collection</div>
+                </div>
+                <div class="stat-box">
+                    <div class="value" id="new-count">0</div>
+                    <div class="label">New Collection</div>
+                </div>
+            </div>
+
+            <h2>Components (click to preview)</h2>
+            <div class="file-list" id="file-list"></div>
+
+            <div style="margin-top:20px;">
+                <button class="btn btn-primary" onclick="exportManifest()" style="width:100%;">
+                    Export Manifest JSON
+                </button>
+                <button class="btn btn-secondary" onclick="renameAllFiles()" style="width:100%; margin-top:10px;">
+                    Rename All Files
+                </button>
+            </div>
+        </div>
+
+        <div class="main">
+            <div class="preview">
+                <canvas id="preview-canvas"></canvas>
+            </div>
+
+            <div class="controls">
+                <div class="current-info">
+                    <div class="filename" id="current-filename">Select a component</div>
+                    <div id="current-size" style="color:#888; font-size:12px;"></div>
+                </div>
+
+                <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:15px;">
+                    <div class="form-group">
+                        <label>Token ID (number)</label>
+                        <input type="number" id="token-id" placeholder="1" min="1">
+                    </div>
+                    <div class="form-group">
+                        <label>Component Name</label>
+                        <input type="text" id="component-name" placeholder="GP 720 GPU">
+                    </div>
+                    <div class="form-group">
+                        <label>Collection</label>
+                        <select id="collection">
+                            <option value="existing">Existing Collection</option>
+                            <option value="new">New Collection</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Component Type</label>
+                    <div class="component-types">
+                        <label><input type="radio" name="comp-type" value="gpu"> GPU</label>
+                        <label><input type="radio" name="comp-type" value="cpu"> CPU</label>
+                        <label><input type="radio" name="comp-type" value="case"> PC Case</label>
+                        <label><input type="radio" name="comp-type" value="motherboard"> Motherboard</label>
+                        <label><input type="radio" name="comp-type" value="ram"> RAM</label>
+                        <label><input type="radio" name="comp-type" value="psu"> PSU</label>
+                        <label><input type="radio" name="comp-type" value="fan"> Fan/Cooling</label>
+                        <label><input type="radio" name="comp-type" value="frame"> Mining Frame</label>
+                        <label><input type="radio" name="comp-type" value="monitor"> Monitor</label>
+                        <label><input type="radio" name="comp-type" value="keyboard"> Keyboard</label>
+                        <label><input type="radio" name="comp-type" value="mouse"> Mouse</label>
+                        <label><input type="radio" name="comp-type" value="cable"> Cable</label>
+                        <label><input type="radio" name="comp-type" value="accessory"> Accessory</label>
+                        <label><input type="radio" name="comp-type" value="other"> Other</label>
+                    </div>
+                </div>
+
+                <div class="btn-row">
+                    <button class="btn btn-primary" onclick="saveAndNext()">Save & Next</button>
+                    <button class="btn btn-secondary" onclick="saveCurrent()">Save</button>
+                    <button class="btn btn-secondary" onclick="prevFile()">Previous</button>
+                    <button class="btn btn-secondary" onclick="nextFile()">Next</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+
+    <script>
+        const FILES = [
+            'Cube010.glb',
+            'Cube012.glb'
+        ];
+
+        let scene, camera, renderer, controls;
+        let currentModel = null;
+        let currentIndex = -1;
+        let componentData = {};
+
+        const gltfLoader = new THREE.GLTFLoader();
+
+        init();
+        loadSavedData();
+        populateFileList();
+        updateStats();
+
+        function init() {
+            const canvas = document.getElementById('preview-canvas');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x222222);
+
+            camera = new THREE.PerspectiveCamera(50, canvas.clientWidth / canvas.clientHeight, 0.1, 1000);
+            camera.position.set(2, 1.5, 2);
+
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+            renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+
+            controls = new THREE.OrbitControls(camera, canvas);
+            controls.enableDamping = true;
+            controls.autoRotate = true;
+            controls.autoRotateSpeed = 3;
+
+            scene.add(new THREE.AmbientLight(0xffffff, 1.5));
+            const light = new THREE.DirectionalLight(0xffffff, 1.5);
+            light.position.set(5, 10, 5);
+            scene.add(light);
+            const light2 = new THREE.DirectionalLight(0xffffff, 1.0);
+            light2.position.set(-5, 5, -5);
+            scene.add(light2);
+
+            scene.add(new THREE.GridHelper(5, 10, 0x444444, 0x333333));
+
+            window.addEventListener('resize', () => {
+                camera.aspect = canvas.clientWidth / canvas.clientHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+            });
+
+            animate();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function loadSavedData() {
+            const saved = localStorage.getItem('nftComponentData');
+            if (saved) {
+                componentData = JSON.parse(saved);
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem('nftComponentData', JSON.stringify(componentData));
+        }
+
+        function populateFileList() {
+            const container = document.getElementById('file-list');
+            container.innerHTML = '';
+
+            FILES.forEach((file, index) => {
+                const data = componentData[file];
+                const div = document.createElement('div');
+                div.className = 'file-item' +
+                    (index === currentIndex ? ' selected' : '') +
+                    (data ? ' done' : '') +
+                    (data && data.collection === 'new' ? ' new-collection' : '');
+
+                const displayName = data ? `#${data.tokenId} ${data.name}` : file;
+                const status = data ?
+                    `<span class="status done">${data.collection === 'new' ? 'NEW' : 'EXISTING'}</span>` :
+                    '<span class="status">unnamed</span>';
+
+                div.innerHTML = `<span>${displayName}</span>${status}`;
+                div.onclick = () => selectFile(index);
+                container.appendChild(div);
+            });
+
+            document.getElementById('total-count').textContent = FILES.length;
+        }
+
+        function updateStats() {
+            const done = Object.keys(componentData).length;
+            const existing = Object.values(componentData).filter(d => d.collection === 'existing').length;
+            const newColl = Object.values(componentData).filter(d => d.collection === 'new').length;
+
+            document.getElementById('done-count').textContent = done;
+            document.getElementById('existing-count').textContent = existing;
+            document.getElementById('new-count').textContent = newColl;
+        }
+
+        function selectFile(index) {
+            currentIndex = index;
+            const file = FILES[index];
+
+            document.getElementById('current-filename').textContent = file;
+
+            // Load saved data for this file
+            const data = componentData[file];
+            if (data) {
+                document.getElementById('token-id').value = data.tokenId || '';
+                document.getElementById('component-name').value = data.name || '';
+                document.getElementById('collection').value = data.collection || 'existing';
+                const typeRadio = document.querySelector(`input[name="comp-type"][value="${data.type}"]`);
+                if (typeRadio) typeRadio.checked = true;
+            } else {
+                document.getElementById('token-id').value = '';
+                document.getElementById('component-name').value = '';
+                document.getElementById('collection').value = 'existing';
+                document.querySelectorAll('input[name="comp-type"]').forEach(r => r.checked = false);
+            }
+
+            loadModel(file);
+            populateFileList();
+        }
+
+        function loadModel(filename) {
+            if (currentModel) {
+                scene.remove(currentModel);
+            }
+
+            gltfLoader.load(
+                '/assets/3d_models/nft_prep/' + filename,
+                (gltf) => {
+                    currentModel = gltf.scene;
+
+                    const box = new THREE.Box3().setFromObject(currentModel);
+                    const center = box.getCenter(new THREE.Vector3());
+                    const size = box.getSize(new THREE.Vector3());
+
+                    const maxDim = Math.max(size.x, size.y, size.z);
+                    const scale = 1.5 / maxDim;
+                    currentModel.scale.set(scale, scale, scale);
+                    currentModel.position.sub(center.multiplyScalar(scale));
+                    currentModel.position.y = 0;
+
+                    scene.add(currentModel);
+
+                    camera.position.set(2, 1.5, 2);
+                    controls.target.set(0, 0.5, 0);
+
+                    document.getElementById('current-size').textContent =
+                        `Size: ${size.x.toFixed(2)} x ${size.y.toFixed(2)} x ${size.z.toFixed(2)}`;
+                },
+                undefined,
+                (error) => {
+                    console.error('Error loading:', error);
+                }
+            );
+        }
+
+        function saveCurrent() {
+            if (currentIndex < 0) return;
+
+            const file = FILES[currentIndex];
+            const tokenId = document.getElementById('token-id').value;
+            const name = document.getElementById('component-name').value;
+            const collection = document.getElementById('collection').value;
+            const typeRadio = document.querySelector('input[name="comp-type"]:checked');
+            const type = typeRadio ? typeRadio.value : '';
+
+            if (!tokenId || !name) {
+                alert('Please enter Token ID and Name');
+                return;
+            }
+
+            componentData[file] = {
+                originalFile: file,
+                tokenId: parseInt(tokenId),
+                name: name,
+                collection: collection,
+                type: type
+            };
+
+            saveData();
+            populateFileList();
+            updateStats();
+        }
+
+        function saveAndNext() {
+            saveCurrent();
+            nextFile();
+        }
+
+        function nextFile() {
+            if (currentIndex < FILES.length - 1) {
+                selectFile(currentIndex + 1);
+            }
+        }
+
+        function prevFile() {
+            if (currentIndex > 0) {
+                selectFile(currentIndex - 1);
+            }
+        }
+
+        function exportManifest() {
+            const manifest = {
+                generated: new Date().toISOString(),
+                totalComponents: FILES.length,
+                namedComponents: Object.keys(componentData).length,
+                existingCollection: [],
+                newCollection: [],
+                components: componentData
+            };
+
+            Object.values(componentData).forEach(comp => {
+                if (comp.collection === 'existing') {
+                    manifest.existingCollection.push(comp);
+                } else {
+                    manifest.newCollection.push(comp);
+                }
+            });
+
+            // Sort by token ID
+            manifest.existingCollection.sort((a, b) => a.tokenId - b.tokenId);
+            manifest.newCollection.sort((a, b) => a.tokenId - b.tokenId);
+
+            const json = JSON.stringify(manifest, null, 2);
+            const blob = new Blob([json], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'nft_components_manifest.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function renameAllFiles() {
+            // Generate rename commands
+            let commands = '#!/bin/bash\n\n# NFT Component Rename Script\n\n';
+            commands += 'cd "/home/nuts/Documents/mining game/Components/"\n\n';
+
+            Object.values(componentData).forEach(comp => {
+                const newName = `${comp.tokenId}_${comp.name.replace(/[^a-zA-Z0-9]/g, '_')}.glb`;
+                commands += `mv "${comp.originalFile}" "${newName}"\n`;
+            });
+
+            commands += '\necho "Done renaming files!"\n';
+
+            const blob = new Blob([commands], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'rename_components.sh';
+            a.click();
+            URL.revokeObjectURL(url);
+
+            alert('Downloaded rename_components.sh\n\nRun it with: bash rename_components.sh');
+        }
+
+        // Start with first file
+        if (FILES.length > 0) {
+            selectFile(0);
+        }
+    </script>
+</body>
+</html>

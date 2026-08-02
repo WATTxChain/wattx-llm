@@ -1,0 +1,14 @@
+Unity TRUST - Sepolia Testnet Deployer Wallet
+=============================================
+
+Network: Sepolia (Chain ID: 11155111)
+Generated: 2026-01-22
+
+Address: 0x932951ccc368f3aF60f5A135c5f7e670f9DC1B31
+Private Key: 0824638d82abc063998252e06d2e8e679839754531b8b5f65b67d04af7941403
+
+Fund this address with Sepolia ETH before deployment:
+- https://www.alchemy.com/faucets/ethereum-sepolia
+- https://sepolia-faucet.pk910.de
+
+WARNING: This is a TESTNET wallet. Never use this key on mainnet with real funds.

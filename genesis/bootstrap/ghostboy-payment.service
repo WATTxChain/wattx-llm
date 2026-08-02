@@ -1,0 +1,24 @@
+[Unit]
+Description=GH0ST_B0Y Payment Verification Service
+Documentation=https://github.com/your-repo/wattx-llm
+After=network.target ghostd.service
+Wants=ghostd.service
+
+[Service]
+Type=simple
+User=nuts
+Group=nuts
+WorkingDirectory=/home/nuts/Documents/wattx-llm
+Environment=PYTHONPATH=/home/nuts/Documents/wattx-llm
+ExecStart=/usr/bin/python3 -m genesis.bootstrap.start_service
+Restart=on-failure
+RestartSec=10
+StandardOutput=append:/home/nuts/.genesis/logs/payment_service.log
+StandardError=append:/home/nuts/.genesis/logs/payment_service.log
+
+# Security
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

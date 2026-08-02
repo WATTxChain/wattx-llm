@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Unity TRUST - Document Registry</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            color: #e0e0e0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        .logo-container {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .logo {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            border: 3px solid #00d4ff;
+            box-shadow: 0 0 20px rgba(0, 212, 255, 0.4);
+        }
+        h1 {
+            text-align: center;
+            margin-bottom: 10px;
+            color: #00d4ff;
+            text-shadow: 0 0 20px rgba(0, 212, 255, 0.3);
+        }
+        .subtitle {
+            text-align: center;
+            color: #888;
+            margin-bottom: 30px;
+        }
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 20px;
+            backdrop-filter: blur(10px);
+        }
+        .card h2 {
+            color: #00d4ff;
+            margin-bottom: 16px;
+            font-size: 1.2em;
+        }
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 8px;
+            margin-bottom: 16px;
+        }
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ff4444;
+        }
+        .status-dot.connected {
+            background: #00ff88;
+            box-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
+        }
+        .btn {
+            background: linear-gradient(135deg, #00d4ff 0%, #0099cc 100%);
+            color: #000;
+            border: none;
+            padding: 14px 28px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+            transition: all 0.3s ease;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0, 212, 255, 0.4);
+        }
+        .btn:disabled {
+            background: #444;
+            color: #888;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        .btn-disconnect {
+            background: linear-gradient(135deg, #ff4444 0%, #cc0000 100%);
+            color: #fff;
+        }
+        .btn-disconnect:hover {
+            box-shadow: 0 5px 20px rgba(255, 68, 68, 0.4);
+        }
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: #00d4ff;
+            border: 1px solid rgba(0, 212, 255, 0.3);
+        }
+        .btn-secondary:hover {
+            background: rgba(0, 212, 255, 0.2);
+        }
+        .btn-row {
+            display: flex;
+            gap: 12px;
+            margin-top: 12px;
+        }
+        .btn-row .btn {
+            flex: 1;
+        }
+        .network-select, .input-field {
+            width: 100%;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            background: rgba(0, 0, 0, 0.3);
+            color: #e0e0e0;
+            font-size: 16px;
+            margin-bottom: 16px;
+        }
+        .network-select option {
+            background: #1a1a2e;
+        }
+        .log {
+            background: #000;
+            border-radius: 8px;
+            padding: 16px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            max-height: 200px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        .log-entry {
+            margin-bottom: 8px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #222;
+        }
+        .log-entry.success { color: #00ff88; }
+        .log-entry.error { color: #ff4444; }
+        .log-entry.info { color: #00d4ff; }
+        .log-entry.warn { color: #ffaa00; }
+        .address {
+            font-family: 'Courier New', monospace;
+            background: rgba(0, 212, 255, 0.1);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        .result-box {
+            background: rgba(0, 255, 136, 0.1);
+            border: 1px solid rgba(0, 255, 136, 0.3);
+            border-radius: 8px;
+            padding: 16px;
+            margin-top: 16px;
+            display: none;
+        }
+        .result-box h3 {
+            color: #00ff88;
+            margin-bottom: 12px;
+        }
+        .result-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .result-row:last-child {
+            border-bottom: none;
+        }
+        .copy-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: none;
+            color: #00d4ff;
+            padding: 4px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .copy-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        .warning {
+            background: rgba(255, 170, 0, 0.1);
+            border: 1px solid rgba(255, 170, 0, 0.3);
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 16px;
+            color: #ffaa00;
+        }
+        .step-indicator {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 24px;
+        }
+        .step {
+            flex: 1;
+            text-align: center;
+            padding: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            margin: 0 4px;
+            border-radius: 8px;
+            opacity: 0.5;
+        }
+        .step.active {
+            opacity: 1;
+            background: rgba(0, 212, 255, 0.2);
+            border: 1px solid rgba(0, 212, 255, 0.5);
+        }
+        .step.complete {
+            opacity: 1;
+            background: rgba(0, 255, 136, 0.2);
+            border: 1px solid rgba(0, 255, 136, 0.5);
+        }
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 20px;
+        }
+        .tab {
+            padding: 12px 24px;
+            cursor: pointer;
+            color: #888;
+            border-bottom: 2px solid transparent;
+            transition: all 0.3s ease;
+        }
+        .tab:hover {
+            color: #00d4ff;
+        }
+        .tab.active {
+            color: #00d4ff;
+            border-bottom-color: #00d4ff;
+        }
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+        .document-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .document-item {
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 12px;
+        }
+        .document-item:hover {
+            border-color: rgba(0, 212, 255, 0.3);
+        }
+        .document-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .document-id {
+            font-weight: 600;
+            color: #00d4ff;
+        }
+        .document-category {
+            background: rgba(0, 212, 255, 0.2);
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            color: #00d4ff;
+        }
+        .document-details {
+            font-size: 14px;
+            color: #aaa;
+        }
+        .document-details p {
+            margin: 4px 0;
+        }
+        .ipfs-link {
+            color: #00d4ff;
+            text-decoration: none;
+            word-break: break-all;
+        }
+        .ipfs-link:hover {
+            text-decoration: underline;
+        }
+        .no-documents {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+        .custom-network {
+            display: none;
+            margin-top: 16px;
+            padding: 16px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 8px;
+        }
+        .custom-network.show {
+            display: block;
+        }
+        .custom-network label {
+            display: block;
+            margin-bottom: 8px;
+            color: #888;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.9.0/ethers.umd.min.js"></script>
+    <div class="container">
+        <div class="logo-container">
+            <img src="https://avatars.githubusercontent.com/u/39842364?v=4" alt="Unity TRUST" class="logo">
+        </div>
+        <h1>Unity TRUST</h1>
+        <p class="subtitle">Private Document Registry on Blockchain</p>
+
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('deploy')">Deploy</div>
+            <div class="tab" onclick="switchTab('documents')">Documents</div>
+            <div class="tab" onclick="switchTab('file')">File Document</div>
+        </div>
+
+        <!-- Wallet Connection Card (always visible) -->
+        <div class="card">
+            <h2>Wallet Connection</h2>
+            <div class="status">
+                <div class="status-dot" id="statusDot"></div>
+                <span id="statusText">Not Connected</span>
+            </div>
+            <div id="walletInfo" style="display: none; margin-bottom: 16px;">
+                <p>Address: <span class="address" id="walletAddress"></span></p>
+                <p>Network: <span id="networkName"></span> (Chain ID: <span id="chainId"></span>)</p>
+                <p>Balance: <span id="balance"></span> ETH</p>
+            </div>
+            <button class="btn" id="connectBtn" onclick="toggleWalletConnection()">Connect Wallet</button>
+        </div>
+
+        <!-- Deploy Tab -->
+        <div class="tab-content active" id="deployTab">
+            <div class="step-indicator">
+                <div class="step active" id="step1">1. Connect</div>
+                <div class="step" id="step2">2. Deploy Verifier</div>
+                <div class="step" id="step3">3. Deploy Trust</div>
+                <div class="step" id="step4">4. Configure</div>
+            </div>
+
+            <div class="card">
+                <h2>Target Network</h2>
+                <select class="network-select" id="networkSelect" onchange="handleNetworkChange()">
+                    <option value="1">Ethereum Mainnet</option>
+                    <option value="137">Polygon</option>
+                    <option value="42161">Arbitrum One</option>
+                    <option value="10">Optimism</option>
+                    <option value="8453">Base</option>
+                    <option value="43114">Avalanche C-Chain</option>
+                    <option value="56">BNB Smart Chain</option>
+                    <option value="2330">Altcoinchain</option>
+                    <option value="11155111">Sepolia Testnet</option>
+                    <option value="custom">Custom / Private Network</option>
+                </select>
+                <div class="custom-network" id="customNetwork">
+                    <label>RPC URL</label>
+                    <input type="text" class="input-field" id="customRpcUrl" placeholder="https://your-private-node.com">
+                    <label>Chain ID</label>
+                    <input type="number" class="input-field" id="customChainId" placeholder="12345">
+                    <label>Network Name</label>
+                    <input type="text" class="input-field" id="customNetworkName" placeholder="My Private Network">
+                    <button class="btn btn-secondary" onclick="addCustomNetwork()">Add Network</button>
+                </div>
+                <div class="warning" id="mainnetWarning">
+                    <strong>Mainnet Deployment</strong><br>
+                    This will deploy real contracts using real ETH for gas. Ensure you have sufficient funds and have reviewed the contract code.
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Deploy Contracts</h2>
+                <button class="btn" id="deployBtn" onclick="deployContracts()" disabled>
+                    Deploy Unity TRUST
+                </button>
+                <div class="result-box" id="resultBox">
+                    <h3>Deployment Successful</h3>
+                    <div class="result-row">
+                        <span>UnityTrust:</span>
+                        <span>
+                            <span class="address" id="trustAddress"></span>
+                            <button class="copy-btn" onclick="copyAddress('trustAddress')">Copy</button>
+                        </span>
+                    </div>
+                    <div class="result-row">
+                        <span>ZkVerifier:</span>
+                        <span>
+                            <span class="address" id="verifierAddress"></span>
+                            <button class="copy-btn" onclick="copyAddress('verifierAddress')">Copy</button>
+                        </span>
+                    </div>
+                    <div class="result-row">
+                        <span>Explorer:</span>
+                        <a id="explorerLink" href="#" target="_blank" style="color: #00d4ff;">View on Explorer</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Deployment Log</h2>
+                <div class="log" id="log"></div>
+            </div>
+        </div>
+
+        <!-- Documents Tab -->
+        <div class="tab-content" id="documentsTab">
+            <div class="card">
+                <h2>Contract Address</h2>
+                <input type="text" class="input-field" id="contractAddressInput" placeholder="0x... Unity TRUST contract address">
+                <button class="btn btn-secondary" onclick="loadDocuments()">Load Documents</button>
+            </div>
+
+            <div class="card">
+                <h2>Filed Documents</h2>
+                <div class="document-list" id="documentList">
+                    <div class="no-documents">
+                        Enter a contract address and click "Load Documents" to view filed documents.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- File Document Tab -->
+        <div class="tab-content" id="fileTab">
+            <div class="card">
+                <h2>File New Document</h2>
+                <label style="display: block; margin-bottom: 8px; color: #888;">Contract Address</label>
+                <input type="text" class="input-field" id="fileContractAddress" placeholder="0x... Unity TRUST contract address">
+
+                <label style="display: block; margin-bottom: 8px; color: #888;">IPFS Hash (CID)</label>
+                <input type="text" class="input-field" id="fileIpfsHash" placeholder="QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG">
+
+                <label style="display: block; margin-bottom: 8px; color: #888;">Document Category</label>
+                <select class="network-select" id="fileCategory">
+                    <option value="0">Trust Structure</option>
+                    <option value="1">IRS/Tax Interaction</option>
+                    <option value="2">Passport/Nationality</option>
+                    <option value="3">Vehicle Title Elimination</option>
+                    <option value="4">Court Procedure</option>
+                    <option value="5">Criminal Expungement</option>
+                    <option value="6">Civil Forfeiture Recovery</option>
+                    <option value="7">Lawsuits</option>
+                </select>
+
+                <label style="display: block; margin-bottom: 8px; color: #888;">Document Type Description</label>
+                <input type="text" class="input-field" id="fileDocType" placeholder="e.g., Private Trust Indenture">
+
+                <label style="display: block; margin-bottom: 8px; color: #888;">Recipient Address</label>
+                <input type="text" class="input-field" id="fileRecipient" placeholder="0x... address to receive the NFT">
+
+                <button class="btn" id="fileDocBtn" onclick="fileDocument()" disabled>File Document</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Contract ABI (minimal for interactions)
+        const UNITY_TRUST_ABI = [
+            "constructor(string _trustName, address _admin, address _lzEndpoint)",
+            "function trustName() view returns (string)",
+            "function setZkVerifier(address _verifier)",
+            "function fileDocument(string _ipfsHash, uint8 _category, string _documentType, address _to) returns (uint256)",
+            "function getDocument(uint256 _tokenId) view returns (tuple(string ipfsHash, uint8 category, uint8 status, address filedBy, uint256 filedAt, string documentType, bytes32 zkProofHash, uint256 supersededBy))",
+            "function totalDocuments() view returns (uint256)",
+            "function ownerOf(uint256 tokenId) view returns (address)",
+            "function getCategoryName(uint8 _category) pure returns (string)"
+        ];
+
+        const ZK_VERIFIER_ABI = ["constructor()"];
+
+        let unityTrustBytecode = null;
+        let zkVerifierBytecode = null;
+
+        const LZ_ENDPOINTS = {
+            1: "0x66A71Dcef29A0fFBDBE3c6a460a3B5BC225Cd675",
+            137: "0x3c2269811836af69497E5F486A85D7316753cf62",
+            42161: "0x3c2269811836af69497E5F486A85D7316753cf62",
+            10: "0x3c2269811836af69497E5F486A85D7316753cf62",
+            8453: "0xb6319cC6c8c27A8F5dAF0dD3DF91EA35C4720dd7",
+            43114: "0x3c2269811836af69497E5F486A85D7316753cf62",
+            56: "0x3c2269811836af69497E5F486A85D7316753cf62",
+            11155111: "0x0000000000000000000000000000000000000000"
+        };
+
+        const EXPLORERS = {
+            1: "https://etherscan.io",
+            137: "https://polygonscan.com",
+            42161: "https://arbiscan.io",
+            10: "https://optimistic.etherscan.io",
+            8453: "https://basescan.org",
+            43114: "https://snowtrace.io",
+            56: "https://bscscan.com",
+            2330: "http://expedition.altcoinchain.org",
+            11155111: "https://sepolia.etherscan.io"
+        };
+
+        const CATEGORY_NAMES = [
+            "Trust Structure",
+            "IRS/Tax Interaction",
+            "Passport/Nationality",
+            "Vehicle Title Elimination",
+            "Court Procedure",
+            "Criminal Expungement",
+            "Civil Forfeiture Recovery",
+            "Lawsuits"
+        ];
+
+        const IPFS_GATEWAYS = [
+            "https://ipfs.io/ipfs/",
+            "https://gateway.pinata.cloud/ipfs/",
+            "https://cloudflare-ipfs.com/ipfs/"
+        ];
+
+        let connectedAddress = null;
+        let currentChainId = null;
+        let isConnected = false;
+
+        // Tab switching
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+
+            document.querySelector(`.tab[onclick="switchTab('${tabName}')"]`).classList.add('active');
+            document.getElementById(`${tabName}Tab`).classList.add('active');
+        }
+
+        // Wallet connection toggle
+        async function toggleWalletConnection() {
+            if (isConnected) {
+                disconnectWallet();
+            } else {
+                await connectWallet();
+            }
+        }
+
+        function disconnectWallet() {
+            isConnected = false;
+            connectedAddress = null;
+            currentChainId = null;
+
+            document.getElementById('statusDot').classList.remove('connected');
+            document.getElementById('statusText').textContent = 'Not Connected';
+            document.getElementById('walletInfo').style.display = 'none';
+            document.getElementById('connectBtn').textContent = 'Connect Wallet';
+            document.getElementById('connectBtn').classList.remove('btn-disconnect');
+            document.getElementById('deployBtn').disabled = true;
+            document.getElementById('fileDocBtn').disabled = true;
+
+            log('Wallet disconnected', 'info');
+            updateStep(1, 'active');
+        }
+
+        async function connectWallet() {
+            if (typeof window.ethereum === 'undefined') {
+                log('No wallet detected! Please install MetaMask or use Brave Wallet.', 'error');
+                alert('No Ethereum wallet detected. Please install MetaMask or enable Brave Wallet.');
+                return;
+            }
+
+            try {
+                log('Requesting wallet connection...', 'info');
+
+                const accounts = await window.ethereum.request({
+                    method: 'eth_requestAccounts'
+                });
+
+                connectedAddress = accounts[0];
+                currentChainId = parseInt(await window.ethereum.request({ method: 'eth_chainId' }), 16);
+                isConnected = true;
+
+                const balance = await window.ethereum.request({
+                    method: 'eth_getBalance',
+                    params: [connectedAddress, 'latest']
+                });
+                const ethBalance = parseInt(balance, 16) / 1e18;
+
+                document.getElementById('statusDot').classList.add('connected');
+                document.getElementById('statusText').textContent = 'Connected';
+                document.getElementById('walletAddress').textContent = connectedAddress;
+                document.getElementById('chainId').textContent = currentChainId;
+                document.getElementById('networkName').textContent = getNetworkName(currentChainId);
+                document.getElementById('balance').textContent = ethBalance.toFixed(4);
+                document.getElementById('walletInfo').style.display = 'block';
+                document.getElementById('connectBtn').textContent = 'Disconnect';
+                document.getElementById('connectBtn').classList.add('btn-disconnect');
+                document.getElementById('networkSelect').value = currentChainId;
+                document.getElementById('fileRecipient').value = connectedAddress;
+
+                log(`Connected: ${connectedAddress}`, 'success');
+                log(`Network: ${getNetworkName(currentChainId)} (${currentChainId})`, 'info');
+                log(`Balance: ${ethBalance.toFixed(4)} ETH`, 'info');
+
+                const bytecodeLoaded = await loadBytecode();
+                if (bytecodeLoaded) {
+                    document.getElementById('deployBtn').disabled = false;
+                    document.getElementById('fileDocBtn').disabled = false;
+                }
+
+                updateStep(2, 'active');
+
+                window.ethereum.on('accountsChanged', handleAccountsChanged);
+                window.ethereum.on('chainChanged', () => window.location.reload());
+
+            } catch (error) {
+                log('Connection failed: ' + error.message, 'error');
+            }
+        }
+
+        function handleAccountsChanged(accounts) {
+            if (accounts.length === 0) {
+                disconnectWallet();
+            } else {
+                connectedAddress = accounts[0];
+                document.getElementById('walletAddress').textContent = connectedAddress;
+                document.getElementById('fileRecipient').value = connectedAddress;
+                log('Account changed: ' + connectedAddress, 'info');
+            }
+        }
+
+        async function loadBytecode() {
+            try {
+                log('Loading contract bytecode...', 'info');
+
+                const trustResponse = await fetch('./UnityTrust.json');
+                const trustJson = await trustResponse.json();
+                unityTrustBytecode = trustJson.bytecode;
+
+                const verifierResponse = await fetch('./ZkDocumentVerifier.json');
+                const verifierJson = await verifierResponse.json();
+                zkVerifierBytecode = verifierJson.bytecode;
+
+                log('Contract bytecode loaded successfully', 'success');
+                return true;
+            } catch (error) {
+                log('Error loading bytecode: ' + error.message, 'error');
+                return false;
+            }
+        }
+
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type}`;
+            const timestamp = new Date().toLocaleTimeString();
+            entry.textContent = `[${timestamp}] ${message}`;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function updateStep(stepNum) {
+            for (let i = 1; i <= 4; i++) {
+                const step = document.getElementById(`step${i}`);
+                step.classList.remove('active', 'complete');
+                if (i < stepNum) step.classList.add('complete');
+                if (i === stepNum) step.classList.add('active');
+            }
+        }
+
+        function getNetworkName(chainId) {
+            const networks = {
+                1: 'Ethereum Mainnet',
+                137: 'Polygon',
+                42161: 'Arbitrum One',
+                10: 'Optimism',
+                8453: 'Base',
+                43114: 'Avalanche',
+                56: 'BNB Chain',
+                2330: 'Altcoinchain',
+                11155111: 'Sepolia Testnet'
+            };
+            return networks[chainId] || `Chain ${chainId}`;
+        }
+
+        function handleNetworkChange() {
+            const value = document.getElementById('networkSelect').value;
+            const customDiv = document.getElementById('customNetwork');
+            const warning = document.getElementById('mainnetWarning');
+
+            if (value === 'custom') {
+                customDiv.classList.add('show');
+                warning.innerHTML = '<strong>Private Network</strong><br>Deploying to a custom network. Documents will not be visible on public explorers or OpenSea.';
+                warning.style.background = 'rgba(0, 212, 255, 0.1)';
+                warning.style.borderColor = 'rgba(0, 212, 255, 0.3)';
+                warning.style.color = '#00d4ff';
+            } else {
+                customDiv.classList.remove('show');
+                if (value === '11155111') {
+                    warning.innerHTML = '<strong>Testnet Selected</strong><br>Deploying to Sepolia testnet. Safe for testing.';
+                    warning.style.background = 'rgba(0, 255, 136, 0.1)';
+                    warning.style.borderColor = 'rgba(0, 255, 136, 0.3)';
+                    warning.style.color = '#00ff88';
+                } else if (value === '2330') {
+                    warning.innerHTML = '<strong>Altcoinchain</strong><br>Deploying to Altcoinchain. Documents will be private from OpenSea and major indexers.';
+                    warning.style.background = 'rgba(0, 212, 255, 0.1)';
+                    warning.style.borderColor = 'rgba(0, 212, 255, 0.3)';
+                    warning.style.color = '#00d4ff';
+                } else {
+                    warning.innerHTML = '<strong>Mainnet Deployment</strong><br>This will deploy real contracts using real ETH for gas.';
+                    warning.style.background = 'rgba(255, 170, 0, 0.1)';
+                    warning.style.borderColor = 'rgba(255, 170, 0, 0.3)';
+                    warning.style.color = '#ffaa00';
+                }
+                switchNetwork();
+            }
+        }
+
+        async function switchNetwork() {
+            const targetChainId = document.getElementById('networkSelect').value;
+            if (targetChainId === 'custom') return;
+
+            const hexChainId = '0x' + parseInt(targetChainId).toString(16);
+
+            try {
+                await window.ethereum.request({
+                    method: 'wallet_switchEthereumChain',
+                    params: [{ chainId: hexChainId }]
+                });
+            } catch (error) {
+                log('Failed to switch network: ' + error.message, 'error');
+            }
+        }
+
+        async function addCustomNetwork() {
+            const rpcUrl = document.getElementById('customRpcUrl').value;
+            const chainId = document.getElementById('customChainId').value;
+            const networkName = document.getElementById('customNetworkName').value;
+
+            if (!rpcUrl || !chainId || !networkName) {
+                alert('Please fill in all custom network fields');
+                return;
+            }
+
+            try {
+                await window.ethereum.request({
+                    method: 'wallet_addEthereumChain',
+                    params: [{
+                        chainId: '0x' + parseInt(chainId).toString(16),
+                        chainName: networkName,
+                        rpcUrls: [rpcUrl],
+                        nativeCurrency: {
+                            name: 'ETH',
+                            symbol: 'ETH',
+                            decimals: 18
+                        }
+                    }]
+                });
+                log(`Added custom network: ${networkName}`, 'success');
+            } catch (error) {
+                log('Failed to add network: ' + error.message, 'error');
+            }
+        }
+
+        async function deployContracts() {
+            if (!connectedAddress || !unityTrustBytecode || !zkVerifierBytecode) {
+                log('Not ready to deploy. Connect wallet first.', 'error');
+                return;
+            }
+
+            const deployBtn = document.getElementById('deployBtn');
+            deployBtn.disabled = true;
+            deployBtn.textContent = 'Deploying...';
+
+            try {
+                const provider = new ethers.BrowserProvider(window.ethereum);
+                const signer = await provider.getSigner();
+                const chainId = currentChainId;
+                const lzEndpoint = LZ_ENDPOINTS[chainId] || "0x0000000000000000000000000000000000000000";
+
+                log('=== Starting Deployment ===', 'info');
+                log(`Chain: ${getNetworkName(chainId)}`, 'info');
+                log(`Deployer: ${connectedAddress}`, 'info');
+
+                updateStep(2);
+                log('Deploying ZkDocumentVerifier...', 'info');
+
+                const zkFactory = new ethers.ContractFactory(ZK_VERIFIER_ABI, zkVerifierBytecode, signer);
+                const zkVerifier = await zkFactory.deploy();
+                log(`Tx sent: ${zkVerifier.deploymentTransaction().hash}`, 'info');
+
+                await zkVerifier.waitForDeployment();
+                const zkAddress = await zkVerifier.getAddress();
+                log(`ZkDocumentVerifier deployed: ${zkAddress}`, 'success');
+
+                updateStep(3);
+                log('Deploying UnityTrust...', 'info');
+
+                const trustJsonFull = await (await fetch('./UnityTrust.json')).json();
+                const trustFactory = new ethers.ContractFactory(
+                    trustJsonFull.abi,
+                    unityTrustBytecode,
+                    signer
+                );
+
+                const unityTrust = await trustFactory.deploy(
+                    "Unity TRUST",
+                    connectedAddress,
+                    lzEndpoint
+                );
+                log(`Tx sent: ${unityTrust.deploymentTransaction().hash}`, 'info');
+
+                await unityTrust.waitForDeployment();
+                const trustAddress = await unityTrust.getAddress();
+                log(`UnityTrust deployed: ${trustAddress}`, 'success');
+
+                updateStep(4);
+                log('Configuring zkSNARK verifier...', 'info');
+
+                const configTx = await unityTrust.setZkVerifier(zkAddress);
+                await configTx.wait();
+                log('Verifier configured', 'success');
+
+                document.getElementById('trustAddress').textContent = trustAddress;
+                document.getElementById('verifierAddress').textContent = zkAddress;
+                document.getElementById('explorerLink').href = `${EXPLORERS[chainId] || '#'}/address/${trustAddress}`;
+                document.getElementById('resultBox').style.display = 'block';
+
+                // Auto-fill contract address in other tabs
+                document.getElementById('contractAddressInput').value = trustAddress;
+                document.getElementById('fileContractAddress').value = trustAddress;
+
+                log('=== Deployment Complete ===', 'success');
+                deployBtn.textContent = 'Deployed';
+
+            } catch (error) {
+                log('Deployment failed: ' + error.message, 'error');
+                console.error(error);
+                deployBtn.disabled = false;
+                deployBtn.textContent = 'Retry Deploy';
+            }
+        }
+
+        async function loadDocuments() {
+            const contractAddress = document.getElementById('contractAddressInput').value;
+            if (!contractAddress) {
+                alert('Please enter a contract address');
+                return;
+            }
+
+            const listDiv = document.getElementById('documentList');
+            listDiv.innerHTML = '<div class="no-documents">Loading documents...</div>';
+
+            try {
+                const provider = new ethers.BrowserProvider(window.ethereum);
+                const contract = new ethers.Contract(contractAddress, UNITY_TRUST_ABI, provider);
+
+                const totalDocs = await contract.totalDocuments();
+                const total = Number(totalDocs);
+
+                if (total === 0) {
+                    listDiv.innerHTML = '<div class="no-documents">No documents filed yet.</div>';
+                    return;
+                }
+
+                listDiv.innerHTML = '';
+
+                for (let i = 1; i <= total; i++) {
+                    try {
+                        const doc = await contract.getDocument(i);
+                        const owner = await contract.ownerOf(i);
+
+                        const item = document.createElement('div');
+                        item.className = 'document-item';
+                        item.innerHTML = `
+                            <div class="document-header">
+                                <span class="document-id">Document #${i}</span>
+                                <span class="document-category">${CATEGORY_NAMES[doc.category] || 'Unknown'}</span>
+                            </div>
+                            <div class="document-details">
+                                <p><strong>Type:</strong> ${doc.documentType}</p>
+                                <p><strong>IPFS:</strong> <a href="${IPFS_GATEWAYS[0]}${doc.ipfsHash}" target="_blank" class="ipfs-link">${doc.ipfsHash}</a></p>
+                                <p><strong>Status:</strong> ${['Pending', 'Filed', 'Verified', 'Superseded'][doc.status]}</p>
+                                <p><strong>Filed:</strong> ${new Date(Number(doc.filedAt) * 1000).toLocaleString()}</p>
+                                <p><strong>Owner:</strong> <span class="address">${owner.slice(0, 10)}...${owner.slice(-8)}</span></p>
+                            </div>
+                        `;
+                        listDiv.appendChild(item);
+                    } catch (e) {
+                        console.error(`Error loading doc ${i}:`, e);
+                    }
+                }
+
+            } catch (error) {
+                listDiv.innerHTML = `<div class="no-documents">Error: ${error.message}</div>`;
+            }
+        }
+
+        async function fileDocument() {
+            const contractAddress = document.getElementById('fileContractAddress').value;
+            const ipfsHash = document.getElementById('fileIpfsHash').value;
+            const category = document.getElementById('fileCategory').value;
+            const docType = document.getElementById('fileDocType').value;
+            const recipient = document.getElementById('fileRecipient').value;
+
+            if (!contractAddress || !ipfsHash || !docType || !recipient) {
+                alert('Please fill in all fields');
+                return;
+            }
+
+            if (ipfsHash.length < 46) {
+                alert('Invalid IPFS hash - must be at least 46 characters');
+                return;
+            }
+
+            const btn = document.getElementById('fileDocBtn');
+            btn.disabled = true;
+            btn.textContent = 'Filing...';
+
+            try {
+                const provider = new ethers.BrowserProvider(window.ethereum);
+                const signer = await provider.getSigner();
+                const contract = new ethers.Contract(contractAddress, UNITY_TRUST_ABI, signer);
+
+                log(`Filing document: ${docType}`, 'info');
+                const tx = await contract.fileDocument(ipfsHash, category, docType, recipient);
+                log(`Tx sent: ${tx.hash}`, 'info');
+
+                const receipt = await tx.wait();
+                log('Document filed successfully', 'success');
+
+                btn.textContent = 'Filed';
+
+                // Clear form
+                document.getElementById('fileIpfsHash').value = '';
+                document.getElementById('fileDocType').value = '';
+
+                // Refresh documents list
+                document.getElementById('contractAddressInput').value = contractAddress;
+                await loadDocuments();
+
+                setTimeout(() => {
+                    btn.disabled = false;
+                    btn.textContent = 'File Document';
+                }, 2000);
+
+            } catch (error) {
+                log('Filing failed: ' + error.message, 'error');
+                btn.disabled = false;
+                btn.textContent = 'File Document';
+            }
+        }
+
+        function copyAddress(elementId) {
+            const address = document.getElementById(elementId).textContent;
+            navigator.clipboard.writeText(address);
+            log('Copied: ' + address, 'success');
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            log('Unity TRUST Interface loaded', 'info');
+            log('Connect wallet to begin', 'info');
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+"""GH0ST_B0Y Persona Prompts"""
+
+from .ghost_boy import (
+    GHOST_BOY_PERSONA_PROMPT,
+    GHOST_BOY_CODING_PROMPT,
+    GHOST_BOY_RESEARCH_PROMPT
+)
+
+__all__ = [
+    'GHOST_BOY_PERSONA_PROMPT',
+    'GHOST_BOY_CODING_PROMPT',
+    'GHOST_BOY_RESEARCH_PROMPT'
+]

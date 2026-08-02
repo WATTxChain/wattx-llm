@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Model Viewer - Component Identifier</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Courier New', monospace;
+            background: #1a1a1a;
+            color: #00ff00;
+            overflow: hidden;
+        }
+        #container { width: 100vw; height: 100vh; }
+
+        #controls {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            z-index: 100;
+            background: rgba(0,20,0,0.95);
+            padding: 20px;
+            border: 2px solid #00ff00;
+            border-radius: 8px;
+            max-width: 400px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        h2 { color: #00ffff; margin-bottom: 15px; }
+
+        .model-info {
+            background: #002200;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+
+        .model-name {
+            font-size: 18px;
+            color: #ffffff;
+            margin-bottom: 5px;
+        }
+
+        .model-index {
+            color: #888;
+        }
+
+        button {
+            background: #003300;
+            color: #00ff00;
+            border: 1px solid #00ff00;
+            padding: 10px 15px;
+            margin: 3px;
+            cursor: pointer;
+            border-radius: 5px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+        }
+
+        button:hover {
+            background: #004400;
+            box-shadow: 0 0 15px #00ff00;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        button.active {
+            background: #006600;
+            box-shadow: 0 0 10px #00ff00;
+        }
+
+        .nav-buttons {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 15px;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+
+        #instructions {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid #003300;
+            font-size: 12px;
+            color: #888;
+        }
+
+        .component-type {
+            margin-top: 10px;
+            padding: 10px;
+            background: #001a00;
+            border-radius: 5px;
+        }
+
+        .component-type label {
+            display: inline-block;
+            margin: 3px 5px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .component-type input {
+            margin-right: 5px;
+        }
+
+        .object-list {
+            margin-top: 15px;
+            max-height: 300px;
+            overflow-y: auto;
+            background: #001100;
+            border-radius: 5px;
+            padding: 10px;
+        }
+
+        .object-item {
+            padding: 5px 10px;
+            margin: 3px 0;
+            background: #002200;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .object-item:hover {
+            background: #003300;
+        }
+
+        .object-item.selected {
+            background: #004400;
+            border: 1px solid #00ff00;
+        }
+
+        .object-item .type-badge {
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 3px;
+            background: #005500;
+        }
+
+        .file-select {
+            margin-bottom: 15px;
+        }
+
+        .file-select select {
+            width: 100%;
+            padding: 8px;
+            background: #002200;
+            color: #00ff00;
+            border: 1px solid #00ff00;
+            border-radius: 5px;
+            font-family: 'Courier New', monospace;
+        }
+
+        .mode-toggle {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .mode-toggle button {
+            flex: 1;
+        }
+
+        .stats {
+            font-size: 11px;
+            color: #888;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div id="container"></div>
+
+    <div id="controls">
+        <h2>Component Identifier</h2>
+
+        <div class="file-select">
+            <label style="color:#888; font-size:12px;">Select GLB File:</label>
+            <select id="file-select" onchange="loadSelectedFile()">
+                <option value="">-- Choose a file --</option>
+            </select>
+        </div>
+
+        <div class="mode-toggle">
+            <button id="mode-full" class="active" onclick="setMode('full')">Full Model</button>
+            <button id="mode-parts" onclick="setMode('parts')">Individual Parts</button>
+        </div>
+
+        <div class="model-info">
+            <div class="model-name" id="model-name">Select a file to start</div>
+            <div class="model-index" id="object-count">Objects: 0</div>
+        </div>
+
+        <div class="object-list" id="object-list" style="display:none;">
+            <div style="color:#00ffff; margin-bottom:10px;">Objects in this file:</div>
+            <div id="objects-container"></div>
+        </div>
+
+        <div class="component-type">
+            <div style="color:#00ffff; margin-bottom:10px;">What is this component?</div>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:3px;">
+                <label><input type="radio" name="type" value="gpu"> GPU</label>
+                <label><input type="radio" name="type" value="cpu"> CPU</label>
+                <label><input type="radio" name="type" value="case"> PC Case</label>
+                <label><input type="radio" name="type" value="mining_rig"> Mining Rig Frame</label>
+                <label><input type="radio" name="type" value="assembled_rig"> Assembled Rig</label>
+                <label><input type="radio" name="type" value="motherboard"> Motherboard</label>
+                <label><input type="radio" name="type" value="monitor"> Monitor</label>
+                <label><input type="radio" name="type" value="keyboard"> Keyboard</label>
+                <label><input type="radio" name="type" value="mouse"> Mouse</label>
+                <label><input type="radio" name="type" value="psu"> PSU</label>
+                <label><input type="radio" name="type" value="ram"> RAM</label>
+                <label><input type="radio" name="type" value="fan"> Fan</label>
+                <label><input type="radio" name="type" value="heatsink"> Heatsink</label>
+                <label><input type="radio" name="type" value="ssd"> SSD/Storage</label>
+                <label><input type="radio" name="type" value="cable"> Cable</label>
+                <label><input type="radio" name="type" value="frame"> Frame/Structure</label>
+                <label><input type="radio" name="type" value="other"> Other</label>
+                <label><input type="radio" name="type" value="skip"> Skip</label>
+            </div>
+        </div>
+
+        <button onclick="saveIdentification()" style="width:100%; margin-top:15px; background:#004400;">
+            Save Identification
+        </button>
+
+        <div class="nav-buttons">
+            <button onclick="prevObject()">&#9664; Prev</button>
+            <button onclick="nextObject()">Next &#9654;</button>
+            <button onclick="showAllObjects()">Show All</button>
+        </div>
+
+        <button onclick="showSummary()" style="width:100%; margin-top:10px; background:#000044; border-color:#0088ff; color:#00ffff;">
+            Export Summary
+        </button>
+
+        <div class="stats" id="stats"></div>
+
+        <div id="instructions">
+            Mouse drag to rotate | Scroll to zoom<br>
+            Click objects in list to focus on them
+        </div>
+    </div>
+
+    <div id="summary" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:#001100; border:2px solid #00ff00; padding:20px; border-radius:10px; max-height:80vh; max-width:80vw; overflow-y:auto; z-index:200;">
+        <h3 style="color:#00ffff; margin-bottom:15px;">Component Summary</h3>
+        <pre id="summary-content" style="background:#000; padding:15px; border-radius:5px; overflow-x:auto; font-size:12px;"></pre>
+        <div style="margin-top:15px;">
+            <button onclick="document.getElementById('summary').style.display='none'">Close</button>
+            <button onclick="copySummary()">Copy JSON</button>
+            <button onclick="downloadSummary()">Download</button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+
+    <script>
+        const FILES = [
+            'Free%20Mint%20PC%20case.glb',
+            'GP%2050%20GPU.glb',
+            'GP%20720.glb',
+            'bit%20hammer.glb',
+            'mining%20rig%20frame.glb',
+            'motherboard.glb',
+            'monitor.glb',
+            'keyboard.glb',
+            'mouse.glb',
+            'assembledglb.glb'
+        ];
+
+        let scene, camera, renderer, controls;
+        let currentModel = null;
+        let allObjects = [];
+        let currentObjectIndex = -1;
+        let viewMode = 'full';
+        let identifications = {};
+        let currentFile = '';
+
+        const gltfLoader = new THREE.GLTFLoader();
+
+        init();
+        populateFileSelect();
+        animate();
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xcccccc);
+
+            camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(3, 2, 3);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.getElementById('container').appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.autoRotate = true;
+            controls.autoRotateSpeed = 2;
+
+            // Lighting
+            const ambient = new THREE.AmbientLight(0xffffff, 2.0);
+            scene.add(ambient);
+
+            const directional = new THREE.DirectionalLight(0xffffff, 2.0);
+            directional.position.set(5, 10, 5);
+            scene.add(directional);
+
+            const directional2 = new THREE.DirectionalLight(0xffffff, 1.5);
+            directional2.position.set(-5, 5, -5);
+            scene.add(directional2);
+
+            const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1.5);
+            scene.add(hemi);
+
+            const grid = new THREE.GridHelper(10, 10, 0x888888, 0x666666);
+            scene.add(grid);
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            // Load saved identifications
+            const saved = localStorage.getItem('componentIdentifications');
+            if (saved) {
+                identifications = JSON.parse(saved);
+            }
+        }
+
+        function populateFileSelect() {
+            const select = document.getElementById('file-select');
+
+            // Add "All Files" option first
+            const allOption = document.createElement('option');
+            allOption.value = '__ALL__';
+            allOption.textContent = '=== ALL FILES (' + FILES.length + ' files) ===';
+            select.appendChild(allOption);
+
+            FILES.forEach(file => {
+                const option = document.createElement('option');
+                option.value = file;
+                option.textContent = decodeURIComponent(file).replace('.glb', '');
+                select.appendChild(option);
+            });
+        }
+
+        function loadSelectedFile() {
+            const select = document.getElementById('file-select');
+            currentFile = select.value;
+            if (currentFile === '__ALL__') {
+                loadAllFiles();
+            } else if (currentFile) {
+                loadModel(currentFile);
+            }
+        }
+
+        async function loadAllFiles() {
+            // Clear previous
+            if (currentModel) {
+                scene.remove(currentModel);
+            }
+            allObjects = [];
+            currentObjectIndex = -1;
+
+            document.getElementById('model-name').textContent = 'Loading all files...';
+            document.getElementById('objects-container').innerHTML = '';
+
+            // Create a group to hold all models
+            currentModel = new THREE.Group();
+
+            let loadedCount = 0;
+            let totalMeshes = 0;
+
+            for (const filename of FILES) {
+                try {
+                    const gltf = await new Promise((resolve, reject) => {
+                        gltfLoader.load(
+                            '/assets/3d_models/components/' + filename,
+                            resolve,
+                            undefined,
+                            reject
+                        );
+                    });
+
+                    const model = gltf.scene;
+                    const displayName = decodeURIComponent(filename).replace('.glb', '');
+
+                    // Extract all mesh objects with file prefix
+                    model.traverse((child) => {
+                        if (child.isMesh) {
+                            allObjects.push({
+                                mesh: child,
+                                name: displayName + ' / ' + (child.name || 'Part_' + totalMeshes),
+                                file: filename,
+                                originalMaterial: child.material.clone(),
+                                visible: true
+                            });
+                            totalMeshes++;
+                        }
+                    });
+
+                    // Position models in a grid
+                    const gridSize = Math.ceil(Math.sqrt(FILES.length));
+                    const spacing = 3;
+                    const row = Math.floor(loadedCount / gridSize);
+                    const col = loadedCount % gridSize;
+
+                    // Scale and position
+                    const box = new THREE.Box3().setFromObject(model);
+                    const size = box.getSize(new THREE.Vector3());
+                    const maxDim = Math.max(size.x, size.y, size.z);
+                    const scale = 1.5 / maxDim;
+                    model.scale.set(scale, scale, scale);
+
+                    const center = box.getCenter(new THREE.Vector3());
+                    model.position.x = col * spacing - (gridSize * spacing / 2);
+                    model.position.z = row * spacing - (gridSize * spacing / 2);
+                    model.position.sub(center.multiplyScalar(scale));
+                    model.position.y = 0;
+
+                    currentModel.add(model);
+                    loadedCount++;
+
+                    document.getElementById('model-name').textContent = `Loading... ${loadedCount}/${FILES.length} files`;
+
+                } catch (error) {
+                    console.error('Error loading', filename, error);
+                }
+            }
+
+            scene.add(currentModel);
+
+            document.getElementById('model-name').textContent = `All Files (${FILES.length} files)`;
+            document.getElementById('object-count').textContent = `Total Objects: ${allObjects.length}`;
+
+            // Adjust camera for grid view
+            camera.position.set(8, 6, 8);
+            controls.target.set(0, 0, 0);
+
+            updateObjectList();
+            updateStats();
+
+            if (viewMode === 'parts' && allObjects.length > 0) {
+                selectObject(0);
+            }
+        }
+
+        function loadModel(filename) {
+            // Clear previous
+            if (currentModel) {
+                scene.remove(currentModel);
+            }
+            allObjects = [];
+            currentObjectIndex = -1;
+
+            document.getElementById('model-name').textContent = 'Loading...';
+            document.getElementById('objects-container').innerHTML = '';
+
+            gltfLoader.load(
+                '/assets/3d_models/components/' + filename,
+                (gltf) => {
+                    currentModel = gltf.scene;
+
+                    // Extract all mesh objects
+                    currentModel.traverse((child) => {
+                        if (child.isMesh) {
+                            allObjects.push({
+                                mesh: child,
+                                name: child.name || 'Unnamed_' + allObjects.length,
+                                originalMaterial: child.material.clone(),
+                                visible: true
+                            });
+                        }
+                    });
+
+                    // Center and scale the model
+                    const box = new THREE.Box3().setFromObject(currentModel);
+                    const center = box.getCenter(new THREE.Vector3());
+                    const size = box.getSize(new THREE.Vector3());
+                    const maxDim = Math.max(size.x, size.y, size.z);
+                    const scale = 2 / maxDim;
+
+                    currentModel.scale.set(scale, scale, scale);
+                    currentModel.position.sub(center.multiplyScalar(scale));
+                    currentModel.position.y += 1;
+
+                    scene.add(currentModel);
+
+                    // Update UI
+                    const displayName = decodeURIComponent(filename).replace('.glb', '');
+                    document.getElementById('model-name').textContent = displayName;
+                    document.getElementById('object-count').textContent = `Objects: ${allObjects.length}`;
+
+                    // Populate object list
+                    updateObjectList();
+                    updateStats();
+
+                    if (viewMode === 'parts' && allObjects.length > 0) {
+                        selectObject(0);
+                    }
+                },
+                (progress) => {
+                    const pct = (progress.loaded / progress.total * 100).toFixed(0);
+                    document.getElementById('model-name').textContent = `Loading... ${pct}%`;
+                },
+                (error) => {
+                    console.error('Error loading model:', error);
+                    document.getElementById('model-name').textContent = 'Error loading file';
+                }
+            );
+        }
+
+        function updateObjectList() {
+            const container = document.getElementById('objects-container');
+            container.innerHTML = '';
+
+            allObjects.forEach((obj, index) => {
+                const div = document.createElement('div');
+                div.className = 'object-item' + (index === currentObjectIndex ? ' selected' : '');
+
+                const fileKey = obj.file || currentFile;
+                const key = fileKey + '::' + obj.name;
+                const savedType = identifications[key];
+
+                div.innerHTML = `
+                    <span title="${obj.name}">${obj.name.substring(0, 30)}${obj.name.length > 30 ? '...' : ''}</span>
+                    ${savedType ? `<span class="type-badge">${savedType}</span>` : ''}
+                `;
+                div.onclick = () => selectObject(index);
+                container.appendChild(div);
+            });
+        }
+
+        function setMode(mode) {
+            viewMode = mode;
+            document.getElementById('mode-full').classList.toggle('active', mode === 'full');
+            document.getElementById('mode-parts').classList.toggle('active', mode === 'parts');
+            document.getElementById('object-list').style.display = mode === 'parts' ? 'block' : 'none';
+
+            if (mode === 'full') {
+                showAllObjects();
+            } else if (allObjects.length > 0) {
+                selectObject(0);
+            }
+        }
+
+        function selectObject(index) {
+            if (index < 0 || index >= allObjects.length) return;
+
+            currentObjectIndex = index;
+            const obj = allObjects[index];
+
+            // Hide all objects, show only selected
+            allObjects.forEach((o, i) => {
+                o.mesh.visible = (i === index);
+            });
+
+            // Focus camera on this object
+            obj.mesh.visible = true;
+            obj.mesh.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(obj.mesh);
+            const center = box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z);
+
+            controls.target.copy(center);
+            camera.position.copy(center);
+            camera.position.z += maxDim * 3;
+            camera.position.y += maxDim;
+
+            // Restore saved type - use file from object if in "all files" mode
+            const fileKey = obj.file || currentFile;
+            const key = fileKey + '::' + obj.name;
+            const savedType = identifications[key];
+            document.querySelectorAll('input[name="type"]').forEach(radio => {
+                radio.checked = radio.value === savedType;
+            });
+
+            // Update display
+            document.getElementById('model-name').textContent = obj.name;
+            document.getElementById('object-count').textContent = `Object ${index + 1} of ${allObjects.length}`;
+
+            updateObjectList();
+        }
+
+        function showAllObjects() {
+            currentObjectIndex = -1;
+            allObjects.forEach(o => {
+                o.mesh.visible = true;
+            });
+
+            // Reset camera target
+            if (currentModel) {
+                const box = new THREE.Box3().setFromObject(currentModel);
+                const center = box.getCenter(new THREE.Vector3());
+                controls.target.copy(center);
+            }
+
+            updateObjectList();
+        }
+
+        function prevObject() {
+            if (allObjects.length === 0) return;
+            const newIndex = currentObjectIndex <= 0 ? allObjects.length - 1 : currentObjectIndex - 1;
+            selectObject(newIndex);
+        }
+
+        function nextObject() {
+            if (allObjects.length === 0) return;
+            const newIndex = currentObjectIndex >= allObjects.length - 1 ? 0 : currentObjectIndex + 1;
+            selectObject(newIndex);
+        }
+
+        function saveIdentification() {
+            const selected = document.querySelector('input[name="type"]:checked');
+            if (!selected) {
+                alert('Please select a component type');
+                return;
+            }
+
+            if (viewMode === 'parts' && currentObjectIndex >= 0) {
+                // Save for individual object
+                const obj = allObjects[currentObjectIndex];
+                const fileKey = obj.file || currentFile;
+                const key = fileKey + '::' + obj.name;
+                identifications[key] = selected.value;
+                console.log('Saved:', key, '=', selected.value);
+            } else if (currentFile && currentFile !== '__ALL__') {
+                // Save for whole file
+                const key = currentFile + '::__FULL__';
+                identifications[key] = selected.value;
+                console.log('Saved full file:', currentFile, '=', selected.value);
+            }
+
+            localStorage.setItem('componentIdentifications', JSON.stringify(identifications));
+            updateObjectList();
+            updateStats();
+
+            // Auto-advance if in parts mode
+            if (viewMode === 'parts' && currentObjectIndex < allObjects.length - 1) {
+                nextObject();
+            }
+        }
+
+        function updateStats() {
+            const total = Object.keys(identifications).length;
+            const byType = {};
+            Object.values(identifications).forEach(type => {
+                byType[type] = (byType[type] || 0) + 1;
+            });
+
+            let statsHtml = `Total identified: ${total}<br>`;
+            Object.entries(byType).sort((a,b) => b[1] - a[1]).slice(0, 5).forEach(([type, count]) => {
+                statsHtml += `${type}: ${count} | `;
+            });
+
+            document.getElementById('stats').innerHTML = statsHtml;
+        }
+
+        function showSummary() {
+            const content = document.getElementById('summary-content');
+
+            // Group by file
+            const byFile = {};
+            Object.entries(identifications).forEach(([key, type]) => {
+                const [file, objName] = key.split('::');
+                if (!byFile[file]) byFile[file] = {};
+                byFile[file][objName] = type;
+            });
+
+            content.textContent = JSON.stringify(byFile, null, 2);
+            document.getElementById('summary').style.display = 'block';
+        }
+
+        function copySummary() {
+            const content = document.getElementById('summary-content').textContent;
+            navigator.clipboard.writeText(content);
+            alert('Copied to clipboard!');
+        }
+
+        function downloadSummary() {
+            const content = document.getElementById('summary-content').textContent;
+            const blob = new Blob([content], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'component_identifications.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>

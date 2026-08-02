@@ -1,0 +1,1669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ViRtUaL_B0Y - 3D Mining Room</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Courier New', monospace;
+            background: #0a0a0a;
+            color: #00ff00;
+            overflow: hidden;
+        }
+        #container { width: 100vw; height: 100vh; }
+
+        #hud {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            z-index: 100;
+            background: rgba(0,20,0,0.85);
+            padding: 15px;
+            border: 1px solid #00ff00;
+            border-radius: 5px;
+            font-size: 12px;
+            max-width: 300px;
+        }
+
+        #hud h2 {
+            color: #00ff00;
+            margin-bottom: 10px;
+            font-size: 14px;
+            text-shadow: 0 0 10px #00ff00;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 5px 0;
+            padding: 3px 0;
+            border-bottom: 1px solid #003300;
+        }
+
+        .stat-value {
+            color: #00ffff;
+            text-shadow: 0 0 5px #00ffff;
+        }
+
+        #controls {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            z-index: 100;
+            background: rgba(0,20,0,0.85);
+            padding: 15px;
+            border: 1px solid #00ff00;
+            border-radius: 5px;
+            font-size: 11px;
+        }
+
+        #controls button {
+            background: #001a00;
+            color: #00ff00;
+            border: 1px solid #00ff00;
+            padding: 8px 15px;
+            margin: 3px;
+            cursor: pointer;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+
+        #controls button:hover {
+            background: #003300;
+            box-shadow: 0 0 10px #00ff00;
+        }
+
+        #info-panel {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            z-index: 100;
+            background: rgba(0,20,0,0.85);
+            padding: 15px;
+            border: 1px solid #00ffff;
+            border-radius: 5px;
+            font-size: 12px;
+            max-width: 280px;
+            display: none;
+        }
+
+        #info-panel h3 {
+            color: #00ffff;
+            margin-bottom: 10px;
+        }
+
+        .chain-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 5px;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        #loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 1000;
+        }
+
+        #loading.hidden { display: none; }
+
+        .loader {
+            border: 3px solid #003300;
+            border-top: 3px solid #00ff00;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="loading">
+        <div class="loader"></div>
+        <p style="margin-top: 20px; color: #00ff00;">Loading ViRtUaL_B0Y Mining Room...</p>
+    </div>
+
+    <div id="container"></div>
+
+    <div id="hud">
+        <h2>⛏️ ViRtUaL_B0Y Mining Room</h2>
+        <div class="stat-row">
+            <span>Genesis Hash:</span>
+            <span class="stat-value" id="genesis-hash">fc2863ac...</span>
+        </div>
+        <div class="stat-row">
+            <span>Total Hashrate:</span>
+            <span class="stat-value" id="total-hashrate">0 MH/s</span>
+        </div>
+        <div class="stat-row">
+            <span>Power Draw:</span>
+            <span class="stat-value" id="power-draw">0 W</span>
+        </div>
+        <div class="stat-row">
+            <span>Blocks Mined:</span>
+            <span class="stat-value" id="blocks-mined">0</span>
+        </div>
+        <div class="stat-row">
+            <span>WATT Earned:</span>
+            <span class="stat-value" id="watt-earned">0.00</span>
+        </div>
+        <hr style="border-color: #003300; margin: 10px 0;">
+        <div id="chain-status">
+            <div><span class="chain-indicator" style="background:#ff0000"></span>CPU Chain: <span id="cpu-blocks">0</span></div>
+            <div><span class="chain-indicator" style="background:#00ff00"></span>GPU Chain: <span id="gpu-blocks">0</span></div>
+            <div><span class="chain-indicator" style="background:#0000ff"></span>Memory Chain: <span id="memory-blocks">0</span></div>
+            <div><span class="chain-indicator" style="background:#ffff00"></span>Storage Chain: <span id="storage-blocks">0</span></div>
+            <div><span class="chain-indicator" style="background:#ff00ff"></span>Network Chain: <span id="network-blocks">0</span></div>
+            <div><span class="chain-indicator" style="background:#00ffff"></span>Input Chain: <span id="input-blocks">0</span></div>
+            <div><span class="chain-indicator" style="background:#ffffff"></span>Output Chain: <span id="output-blocks">0</span></div>
+        </div>
+    </div>
+
+    <div id="controls">
+        <div>Click component, then click case to install | WASD: Walk</div>
+        <div style="margin: 5px 0; color: #00ffff;">Cases/Frames:</div>
+        <button onclick="addCase('gaming_pc')" title="2 GPU slots">+ PC Case</button>
+        <button onclick="addCase('server')" title="4 GPU slots">+ Server</button>
+        <button onclick="addCase('mining_rig')" title="12 GPU slots">+ Mining Rig</button>
+        <div style="margin: 5px 0; color: #ff8844;">Components:</div>
+        <button onclick="addComponent(3)" title="Kirtex XL1 CPU">/3 CPU</button>
+        <button onclick="addComponent(4)" title="Oblivia TX120 GPU">/4 TX120</button>
+        <button onclick="addComponent(5)" title="MAD GP50 GPU">/5 GP50</button>
+        <button onclick="addComponent(2)" title="Genesis Badge">/2 Badge</button>
+        <div style="margin: 5px 0; border-top: 1px solid #003300; padding-top: 5px;">
+            <button onclick="mineBlock()">⛏️ Mine Block</button>
+        </div>
+    </div>
+
+    <div id="placement-status" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:rgba(0,100,0,0.9); color:#00ff00; padding:15px 25px; border:2px solid #00ff00; border-radius:8px; font-size:16px; z-index:200; text-align:center;">
+        Click to place object
+    </div>
+
+    <div id="info-panel">
+        <h3 id="selected-name">Selected: None</h3>
+        <div id="selected-info"></div>
+    </div>
+
+    <div id="rig-stats" style="position:fixed; bottom:10px; right:10px; z-index:100; background:rgba(0,20,0,0.9); padding:15px; border:1px solid #00ffff; border-radius:5px; font-size:11px; max-width:300px; display:none;">
+        <h3 style="color:#00ffff; margin-bottom:10px;">Rig Configuration</h3>
+        <div id="rig-stats-content"></div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+
+    <script>
+        // ViRtUaL_B0Y 3D Mining Room
+        // Genesis Hash: fc2863ac212d5c3b6f4f6d5d0748b31580db92dbb3563dec2953c7f82a4a38d9
+        // In Memory of GHOST - April 7, 2025
+
+        let scene, camera, renderer, controls;
+        let miners = [];
+        let selectedObject = null;
+        let draggedObject = null;
+        let clock = new THREE.Clock();
+
+        // Movement state for WASD controls
+        const moveState = { forward: false, backward: false, left: false, right: false };
+        const moveSpeed = 5;
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        const intersection = new THREE.Vector3();
+
+        // Mining stats
+        let stats = {
+            totalHashrate: 0,
+            powerDraw: 0,
+            blocksMined: 0,
+            wattEarned: 0,
+            chains: { cpu: 0, gpu: 0, memory: 0, storage: 0, network: 0, input: 0, output: 0 }
+        };
+
+        // Case/Frame types with slot capacities
+        const CASE_TYPES = {
+            gaming_pc: {
+                name: 'Gaming PC Case',
+                gpuSlots: 2,
+                cpuSlots: 1,
+                color: 0x8844ff,
+                size: { x: 0.6, y: 1.2, z: 0.5 }
+            },
+            server: {
+                name: 'Server Case',
+                gpuSlots: 4,
+                cpuSlots: 2,
+                color: 0xffff44,
+                size: { x: 0.8, y: 1.8, z: 0.6 }
+            },
+            mining_rig: {
+                name: 'Mining Rig Frame',
+                gpuSlots: 12,
+                cpuSlots: 1,
+                color: 0x44ffff,
+                size: { x: 2.5, y: 0.8, z: 1.0 }
+            }
+        };
+
+        // Track all rigs/cases and their installed components
+        let rigs = [];
+        let looseComponents = []; // Components not in any case
+
+        // NFT Token ID to Hardware mapping from Mining Game contract
+        // Using procedural models to save RAM
+        const NFT_HARDWARE = {
+            1: { name: 'Gaming PC', tokenId: 1, specs: 102200050050010000, hashrate: 50, power: 50, efficiency: 10, luck: 0, color: 0x8844ff, model: 'procedural', isCase: true, caseType: 'gaming_pc' },
+            2: { name: 'Genesis Badge', tokenId: 2, specs: 101000000000001010, hashrate: 0, power: 0, efficiency: 10, luck: 10, color: 0xffd700, model: 'badge', componentType: 'badge' },
+            3: { name: 'Bit Hammer CPU', tokenId: 3, specs: 103000370020020000, hashrate: 37, power: 20, efficiency: 20, luck: 0, color: 0xff4444, model: 'procedural', componentType: 'cpu' },
+            4: { name: 'GP 720 GPU', tokenId: 4, specs: 104000500100050000, hashrate: 50, power: 100, efficiency: 50, luck: 0, color: 0x44ff44, model: 'procedural', componentType: 'gpu' },
+            5: { name: 'MAD GP50 GPU', tokenId: 5, specs: 104001000160090000, hashrate: 100, power: 160, efficiency: 90, luck: 0, color: 0x00ff88, model: 'procedural', componentType: 'gpu' }
+        };
+
+        // All exported 3D models from Blender
+        const EXPORTED_MODELS = {
+            // GPUs
+            gp50: { name: 'MAD GP50 GPU', glbPath: '/assets/3d_models/components/GP%2050%20GPU.glb', componentType: 'gpu' },
+            gp720: { name: 'GP 720 GPU', glbPath: '/assets/3d_models/components/GP%20720.glb', componentType: 'gpu' },
+            // CPU
+            bitHammer: { name: 'Bit Hammer CPU', glbPath: '/assets/3d_models/components/bit%20hammer.glb', componentType: 'cpu' },
+            // Cases
+            pcCase: { name: 'Free Mint PC Case', glbPath: '/assets/3d_models/components/Free%20Mint%20PC%20case.glb', componentType: 'case' },
+            miningRig: { name: 'Mining Rig Frame', glbPath: '/assets/3d_models/components/mining%20rig%20frame.glb', componentType: 'case' },
+            // Peripherals
+            monitor: { name: 'Monitor', glbPath: '/assets/3d_models/components/monitor.glb', componentType: 'peripheral' },
+            keyboard: { name: 'Keyboard', glbPath: '/assets/3d_models/components/keyboard.glb', componentType: 'peripheral' },
+            mouse: { name: 'Mouse', glbPath: '/assets/3d_models/components/mouse.glb', componentType: 'peripheral' },
+            // Motherboard
+            motherboard: { name: 'Motherboard', glbPath: '/assets/3d_models/components/motherboard.glb', componentType: 'motherboard' }
+        };
+
+        // Additional case types (not NFT-based)
+        const EXTRA_CASES = {
+            server: { name: 'Server Case', caseType: 'server', color: 0xffff44 },
+            mining_rig: { name: 'Mining Rig Frame', caseType: 'mining_rig', color: 0x44ffff }
+        };
+
+        // GLB loader
+        const gltfLoader = new THREE.GLTFLoader();
+        let loadedModels = {};
+
+        init();
+        animate();
+
+        function init() {
+            // Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);  // Sky blue
+            scene.fog = new THREE.Fog(0xF5F5DC, 15, 40);  // Beige fog
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(10, 8, 10);
+
+            // Renderer - balanced quality/performance
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // Cap at 2x
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.getElementById('container').appendChild(renderer.domElement);
+
+            // Controls - smoother settings
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.1;
+            controls.rotateSpeed = 0.5;
+            controls.panSpeed = 0.5;
+            controls.zoomSpeed = 0.8;
+            controls.maxPolarAngle = Math.PI / 2;
+            controls.minDistance = 5;
+            controls.maxDistance = 30;
+            controls.target.set(0, 1, 0);
+
+            // Add click handler AFTER OrbitControls (capture phase)
+            renderer.domElement.addEventListener('click', function(event) {
+                var status = document.getElementById('placement-status');
+                status.textContent = 'CLICK REGISTERED!';
+                status.style.display = 'block';
+                handleClick(event);
+            }, true);  // true = capture phase
+
+            // Lighting
+            // Kitchen lighting - bright and warm
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+            scene.add(ambientLight);
+
+            // Sunlight from window
+            const sunLight = new THREE.DirectionalLight(0xfffacd, 1.2);
+            sunLight.position.set(0, 10, -8);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            scene.add(sunLight);
+
+            // Overhead kitchen light
+            const ceilingLight = new THREE.PointLight(0xfff8dc, 1.0, 15);
+            ceilingLight.position.set(0, 7, 0);
+            scene.add(ceilingLight);
+
+            // Fill light
+            const fillLight = new THREE.DirectionalLight(0xffffff, 0.5);
+            fillLight.position.set(5, 5, 5);
+            scene.add(fillLight);
+
+            // Create room
+            createRoom();
+
+            // Create table
+            createTable();
+
+            // Create cases/frames (on the table)
+            addCase('gaming_pc', -2, -0.5, true);   // PC Case (2 GPU slots)
+            addCase('mining_rig', 2, -0.5, true);   // Mining Rig Frame
+
+            // Create loose components (smaller models only to save RAM)
+            addComponent(3, -1, 1);   // Bit Hammer CPU (60KB)
+            addComponent(4, 0, 1);    // GP 720 GPU (244KB)
+            addComponent(4, 1, 1);    // GP 720 GPU (244KB)
+            addComponent(2, 0, 1.3);  // Genesis Badge (procedural)
+
+            // Grid helper
+            // No grid in kitchen - using wood floor texture instead
+
+            // Event listeners
+            window.addEventListener('resize', onWindowResize);
+
+            // Keyboard controls for WASD movement
+            window.addEventListener('keydown', onKeyDown);
+            window.addEventListener('keyup', onKeyUp);
+
+            // Click handling is now via onclick on container div
+            console.log('Init complete, miners:', miners.length);
+
+            // Hide loading
+            setTimeout(() => {
+                document.getElementById('loading').classList.add('hidden');
+            }, 1000);
+
+            // Fetch initial stats
+            fetchStats();
+        }
+
+        // Keyboard handlers for WASD movement
+        function onKeyDown(event) {
+            switch(event.code) {
+                case 'KeyW': case 'ArrowUp': moveState.forward = true; break;
+                case 'KeyS': case 'ArrowDown': moveState.backward = true; break;
+                case 'KeyA': case 'ArrowLeft': moveState.left = true; break;
+                case 'KeyD': case 'ArrowRight': moveState.right = true; break;
+            }
+        }
+
+        function onKeyUp(event) {
+            switch(event.code) {
+                case 'KeyW': case 'ArrowUp': moveState.forward = false; break;
+                case 'KeyS': case 'ArrowDown': moveState.backward = false; break;
+                case 'KeyA': case 'ArrowLeft': moveState.left = false; break;
+                case 'KeyD': case 'ArrowRight': moveState.right = false; break;
+            }
+        }
+
+        // Selected object for installation
+        let selectedForPlacement = null;
+
+        function handleClick(event) {
+            try {
+                mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+                raycaster.setFromCamera(mouse, camera);
+
+                // Get what we clicked on
+                const intersects = raycaster.intersectObjects(miners, true);
+                let clickedObj = null;
+
+                console.log('Click detected, miners count:', miners.length, 'intersects:', intersects.length);
+
+                if (intersects.length > 0) {
+                    clickedObj = intersects[0].object;
+                    console.log('Hit object:', clickedObj.type, clickedObj.name);
+
+                    // Traverse up to find the group in miners
+                    let depth = 0;
+                    while (clickedObj.parent && !miners.includes(clickedObj) && depth < 10) {
+                        clickedObj = clickedObj.parent;
+                        depth++;
+                    }
+
+                    if (!miners.includes(clickedObj)) {
+                        console.log('Could not find parent in miners');
+                        clickedObj = null;
+                    } else {
+                        console.log('Found object:', clickedObj.userData.name || 'unnamed');
+                    }
+                }
+
+                // If we have a selected component and clicked on a case/rig, install it
+                if (selectedForPlacement && selectedForPlacement.userData.isComponent) {
+                    if (clickedObj && clickedObj.userData.isRig) {
+                        // Try to install component into the rig
+                        const installed = tryInstallComponent(selectedForPlacement, clickedObj);
+                        if (installed) {
+                            console.log('Installed!');
+                        } else {
+                            console.log('Could not install - no slots available');
+                        }
+                        clearSelection();
+                        return;
+                    }
+                }
+
+                // If we clicked on an object, select it
+                if (clickedObj) {
+                    // If clicking the same object, deselect
+                    if (clickedObj === selectedForPlacement) {
+                        clearSelection();
+                    } else {
+                        selectObject(clickedObj);
+                    }
+                } else {
+                    // Show feedback that nothing was hit
+                    const statusEl = document.getElementById('placement-status');
+                    if (statusEl) {
+                        statusEl.textContent = 'No object at click position';
+                        statusEl.style.display = 'block';
+                        setTimeout(() => { statusEl.style.display = 'none'; }, 1000);
+                    }
+                    clearSelection();
+                }
+            } catch (e) {
+                console.error('Click error:', e);
+            }
+        }
+
+        function selectObject(obj) {
+            try {
+                clearSelection();
+                selectedForPlacement = obj;
+
+                // Highlight the object by changing its emissive color
+                obj.traverse(function(child) {
+                    if (child.isMesh && child.material) {
+                        child.userData.originalEmissive = child.material.emissive ? child.material.emissive.getHex() : 0;
+                        if (child.material.emissive) {
+                            child.material.emissive.setHex(0x004400);
+                        }
+                    }
+                });
+
+                // Update status
+                const statusEl = document.getElementById('placement-status');
+                if (statusEl) {
+                    if (obj.userData.isComponent) {
+                        statusEl.textContent = `Selected: ${obj.userData.name || 'Component'} - Click a case to install`;
+                    } else if (obj.userData.isRig) {
+                        statusEl.textContent = `Selected: ${obj.userData.name || 'Case'}`;
+                    } else {
+                        statusEl.textContent = `Selected: ${obj.userData.name || 'Object'}`;
+                    }
+                    statusEl.style.display = 'block';
+                }
+
+                console.log('Selected:', obj.userData.name);
+            } catch (e) {
+                console.error('Error selecting object:', e);
+            }
+        }
+
+        function clearSelection() {
+            try {
+                // Restore original emissive color
+                if (selectedForPlacement) {
+                    selectedForPlacement.traverse(function(child) {
+                        if (child.isMesh && child.material && child.material.emissive) {
+                            const orig = child.userData.originalEmissive || 0;
+                            child.material.emissive.setHex(orig);
+                        }
+                    });
+                }
+
+                if (selectionIndicator) {
+                    scene.remove(selectionIndicator);
+                    selectionIndicator = null;
+                }
+                selectedForPlacement = null;
+
+                const statusEl = document.getElementById('placement-status');
+                if (statusEl) {
+                    statusEl.style.display = 'none';
+                }
+            } catch (e) {
+                console.error('Error clearing selection:', e);
+            }
+        }
+
+        function onMouseMove(event) {
+            // Not used in click-to-place mode
+        }
+
+        function onMouseUp(event) {
+            // Not used in click-to-place mode
+        }
+
+        function showObjectInfo(obj) {
+            const panel = document.getElementById('info-panel');
+            const nameEl = document.getElementById('selected-name');
+            const infoEl = document.getElementById('selected-info');
+
+            const data = obj.userData;
+            if (data.tokenId) {
+                nameEl.textContent = `NFT #${data.tokenId}: ${data.name}`;
+                infoEl.innerHTML = `
+                    <div class="stat-row"><span>Hashrate:</span><span class="stat-value">${data.hashrate} MH/s</span></div>
+                    <div class="stat-row"><span>Power:</span><span class="stat-value">${data.power}W</span></div>
+                    <div class="stat-row"><span>Efficiency:</span><span class="stat-value">${data.efficiency}%</span></div>
+                    <div class="stat-row"><span>Luck:</span><span class="stat-value">${data.luck}%</span></div>
+                    <div class="stat-row"><span>Specs:</span><span class="stat-value">${data.specs}</span></div>
+                `;
+            } else {
+                nameEl.textContent = data.name || 'Unknown';
+                infoEl.innerHTML = `
+                    <div class="stat-row"><span>Hashrate:</span><span class="stat-value">${data.hashrate} MH/s</span></div>
+                    <div class="stat-row"><span>Power:</span><span class="stat-value">${data.power}W</span></div>
+                `;
+            }
+            panel.style.display = 'block';
+        }
+
+        function createRoom() {
+            // Kitchen floor - wood tiles
+            const floorGeometry = new THREE.PlaneGeometry(20, 20);
+            const floorMaterial = new THREE.MeshStandardMaterial({
+                color: 0x8B4513,  // Wood brown
+                roughness: 0.7,
+                metalness: 0.1
+            });
+            const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            // Kitchen walls - light cream color
+            const wallMaterial = new THREE.MeshStandardMaterial({
+                color: 0xFFF8DC,  // Cornsilk/cream
+                roughness: 0.9,
+                side: THREE.DoubleSide
+            });
+
+            // Back wall
+            const backWall = new THREE.Mesh(new THREE.PlaneGeometry(20, 8), wallMaterial);
+            backWall.position.set(0, 4, -10);
+            scene.add(backWall);
+
+            // Side walls
+            const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(20, 8), wallMaterial);
+            leftWall.position.set(-10, 4, 0);
+            leftWall.rotation.y = Math.PI / 2;
+            scene.add(leftWall);
+
+            const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(20, 8), wallMaterial);
+            rightWall.position.set(10, 4, 0);
+            rightWall.rotation.y = -Math.PI / 2;
+            scene.add(rightWall);
+
+            // Ceiling - white
+            const ceilingGeometry = new THREE.PlaneGeometry(20, 20);
+            const ceilingMaterial = new THREE.MeshStandardMaterial({
+                color: 0xFFFFFF,
+                side: THREE.DoubleSide
+            });
+            const ceiling = new THREE.Mesh(ceilingGeometry, ceilingMaterial);
+            ceiling.rotation.x = Math.PI / 2;
+            ceiling.position.y = 8;
+            scene.add(ceiling);
+
+            // Kitchen window on back wall
+            const windowFrame = new THREE.Mesh(
+                new THREE.BoxGeometry(4, 3, 0.1),
+                new THREE.MeshStandardMaterial({ color: 0x4a3728 })
+            );
+            windowFrame.position.set(0, 5, -9.9);
+            scene.add(windowFrame);
+
+            const windowGlass = new THREE.Mesh(
+                new THREE.PlaneGeometry(3.6, 2.6),
+                new THREE.MeshStandardMaterial({ color: 0x87CEEB, transparent: true, opacity: 0.5 })
+            );
+            windowGlass.position.set(0, 5, -9.85);
+            scene.add(windowGlass);
+
+            // Ceiling light
+            const lightFixture = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.5, 0.5, 0.1, 16),
+                new THREE.MeshStandardMaterial({ color: 0xFFFFFF, emissive: 0xFFFFAA, emissiveIntensity: 0.5 })
+            );
+            lightFixture.position.set(0, 7.9, 0);
+            scene.add(lightFixture);
+        }
+
+        function createTable() {
+            // Kitchen table - wooden
+            const tableGeometry = new THREE.BoxGeometry(6, 0.15, 3.5);
+            const tableMaterial = new THREE.MeshStandardMaterial({
+                color: 0x8B4513,  // Saddle brown wood
+                roughness: 0.5,
+                metalness: 0.05
+            });
+            const tableTop = new THREE.Mesh(tableGeometry, tableMaterial);
+            tableTop.position.set(0, 0.9, 0);
+            tableTop.castShadow = true;
+            tableTop.receiveShadow = true;
+            scene.add(tableTop);
+
+            // Table edge trim
+            const trimGeometry = new THREE.BoxGeometry(6.1, 0.08, 3.6);
+            const trimMaterial = new THREE.MeshStandardMaterial({ color: 0x5C4033 });
+            const trim = new THREE.Mesh(trimGeometry, trimMaterial);
+            trim.position.set(0, 0.86, 0);
+            scene.add(trim);
+
+            // Wooden table legs
+            const legGeometry = new THREE.CylinderGeometry(0.08, 0.1, 0.9, 8);
+            const legMaterial = new THREE.MeshStandardMaterial({ color: 0x5C4033 });
+
+            const positions = [[-2.7, 0.45, -1.5], [2.7, 0.45, -1.5], [-2.7, 0.45, 1.5], [2.7, 0.45, 1.5]];
+            positions.forEach(pos => {
+                const leg = new THREE.Mesh(legGeometry, legMaterial);
+                leg.position.set(...pos);
+                leg.castShadow = true;
+                scene.add(leg);
+            });
+
+            // Kitchen chairs (2)
+            createChair(-2, 2.5);
+            createChair(2, 2.5);
+        }
+
+        function createChair(x, z) {
+            const chairGroup = new THREE.Group();
+            const woodMat = new THREE.MeshStandardMaterial({ color: 0x654321 });
+
+            // Seat
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.5), woodMat);
+            seat.position.y = 0.5;
+            chairGroup.add(seat);
+
+            // Back
+            const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.05), woodMat);
+            back.position.set(0, 0.8, -0.22);
+            chairGroup.add(back);
+
+            // Legs
+            const legGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6);
+            [[-0.2, 0.25, -0.2], [0.2, 0.25, -0.2], [-0.2, 0.25, 0.2], [0.2, 0.25, 0.2]].forEach(pos => {
+                const leg = new THREE.Mesh(legGeo, woodMat);
+                leg.position.set(...pos);
+                chairGroup.add(leg);
+            });
+
+            chairGroup.position.set(x, 0, z);
+            scene.add(chairGroup);
+        }
+
+        function createServerRack(x, z) {
+            // Removed - no server racks in kitchen
+        }
+
+        function createMinerModel(type, callback) {
+            const hw = HARDWARE[type];
+            const group = new THREE.Group();
+
+            // If GLB model is available, load it
+            if (hw.model === 'glb' && hw.glbPath) {
+                gltfLoader.load(
+                    hw.glbPath,
+                    (gltf) => {
+                        const model = gltf.scene;
+
+                        // Calculate bounding box to properly scale the model
+                        const box = new THREE.Box3().setFromObject(model);
+                        const size = box.getSize(new THREE.Vector3());
+                        const maxDim = Math.max(size.x, size.y, size.z);
+                        const scale = 1.5 / maxDim; // Normalize to ~1.5 units
+                        model.scale.set(scale, scale, scale);
+
+                        // Center the model
+                        const center = box.getCenter(new THREE.Vector3());
+                        model.position.sub(center.multiplyScalar(scale));
+
+                        model.traverse((child) => {
+                            if (child.isMesh) {
+                                child.castShadow = true;
+                                child.receiveShadow = true;
+                            }
+                        });
+                        group.add(model);
+                        group.userData = { type, ...hw };
+                        if (callback) callback(group);
+                    },
+                    undefined,
+                    (error) => {
+                        console.log('Error loading GLB, using fallback:', error);
+                        createFallbackModel(group, type, hw);
+                        if (callback) callback(group);
+                    }
+                );
+                return group;
+            }
+
+            createFallbackModel(group, type, hw);
+            if (callback) callback(group);
+            return group;
+        }
+
+        function createFallbackModel(group, type, hw) {
+            const material = new THREE.MeshStandardMaterial({
+                color: hw.color,
+                emissive: hw.color,
+                emissiveIntensity: 0.2,
+                metalness: 0.5,
+                roughness: 0.5
+            });
+
+            if (type === 'cpu') {
+                // CPU box
+                const box = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.6), material);
+                group.add(box);
+
+                // Heat sink
+                for (let i = -0.2; i <= 0.2; i += 0.1) {
+                    const fin = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.5, 0.3, 0.02),
+                        new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.9 })
+                    );
+                    fin.position.set(0, 0.35, i);
+                    group.add(fin);
+                }
+            } else if (type === 'gpu') {
+                // GPU rig frame
+                const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.8, 0.8), material);
+                group.add(frame);
+
+                // GPU cards
+                for (let i = -0.5; i <= 0.5; i += 0.25) {
+                    const gpu = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.15, 0.6, 0.6),
+                        new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.7 })
+                    );
+                    gpu.position.set(i, 0.1, 0);
+                    group.add(gpu);
+                }
+
+                // Fans (animated)
+                for (let i = -0.5; i <= 0.5; i += 0.5) {
+                    const fan = new THREE.Mesh(
+                        new THREE.CircleGeometry(0.15, 8),
+                        new THREE.MeshStandardMaterial({ color: 0x00ff00, emissive: 0x00ff00, emissiveIntensity: 0.5 })
+                    );
+                    fan.position.set(i, 0.1, 0.41);
+                    fan.userData.isFan = true;
+                    group.add(fan);
+                }
+            } else if (type === 'asic') {
+                // ASIC miner
+                const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 0.6), material);
+                group.add(body);
+
+                // Exhaust fans
+                for (let i = -0.4; i <= 0.4; i += 0.4) {
+                    const fan = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.15, 0.15, 0.1, 16),
+                        new THREE.MeshStandardMaterial({ color: 0x222222 })
+                    );
+                    fan.rotation.x = Math.PI / 2;
+                    fan.position.set(i, 0, 0.35);
+                    fan.userData.isFan = true;
+                    group.add(fan);
+                }
+            } else if (type === 'server') {
+                // Server tower
+                const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.5, 0.5), material);
+                body.position.y = 0.75;
+                group.add(body);
+
+                // Drive bays
+                for (let i = 0.2; i <= 1.2; i += 0.25) {
+                    const bay = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.4, 0.15, 0.02),
+                        new THREE.MeshStandardMaterial({ color: 0x1a1a1a })
+                    );
+                    bay.position.set(0, i, 0.26);
+                    group.add(bay);
+                }
+            }
+
+            group.userData = { type, ...hw };
+            return group;
+        }
+
+        // Create model for specific NFT token ID (procedural only - saves RAM)
+        function createNFTModel(tokenId) {
+            const hw = NFT_HARDWARE[tokenId];
+            const group = new THREE.Group();
+
+            const material = new THREE.MeshStandardMaterial({
+                color: hw.color,
+                emissive: hw.color,
+                emissiveIntensity: 0.3,
+                metalness: 0.6,
+                roughness: 0.4
+            });
+
+            // Always use procedural models to save RAM
+            createNFTFallback(group, tokenId, hw, material);
+
+            group.userData = { tokenId, ...hw };
+            return group;
+        }
+
+        function createNFTFallback(group, tokenId, hw, material) {
+            switch(tokenId) {
+                case 1: // Gaming PC
+                    // PC Case
+                    const pcCase = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.0, 0.4), material);
+                    pcCase.position.y = 0.5;
+                    group.add(pcCase);
+                    // Side panel (glass)
+                    const glass = new THREE.Mesh(
+                        new THREE.PlaneGeometry(0.48, 0.8),
+                        new THREE.MeshStandardMaterial({ color: 0x003333, transparent: true, opacity: 0.5 })
+                    );
+                    glass.position.set(0.251, 0.5, 0);
+                    glass.rotation.y = Math.PI / 2;
+                    group.add(glass);
+                    // RGB strip
+                    const rgb = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.02, 0.6, 0.02),
+                        new THREE.MeshBasicMaterial({ color: 0x00ff00 })
+                    );
+                    rgb.position.set(0.2, 0.5, 0.15);
+                    group.add(rgb);
+                    break;
+
+                case 2: // Genesis Badge
+                    // Hexagonal badge
+                    const badgeGeom = new THREE.CylinderGeometry(0.3, 0.3, 0.05, 6);
+                    const badge = new THREE.Mesh(badgeGeom, new THREE.MeshStandardMaterial({
+                        color: 0xffd700,
+                        emissive: 0xffd700,
+                        emissiveIntensity: 0.5,
+                        metalness: 0.9,
+                        roughness: 0.1
+                    }));
+                    badge.rotation.x = Math.PI / 2;
+                    badge.position.y = 0.3;
+                    group.add(badge);
+                    // Glow ring
+                    const ring = new THREE.Mesh(
+                        new THREE.TorusGeometry(0.35, 0.02, 8, 6),
+                        new THREE.MeshBasicMaterial({ color: 0xffff00 })
+                    );
+                    ring.rotation.x = Math.PI / 2;
+                    ring.position.y = 0.3;
+                    group.add(ring);
+                    break;
+
+                case 3: // XL1 CPU
+                    // CPU chip
+                    const cpu = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.5), material);
+                    cpu.position.y = 0.05;
+                    group.add(cpu);
+                    // Heat spreader
+                    const spreader = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.4, 0.02, 0.4),
+                        new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.9 })
+                    );
+                    spreader.position.y = 0.11;
+                    group.add(spreader);
+                    // Heatsink fins
+                    for (let i = -0.15; i <= 0.15; i += 0.05) {
+                        const fin = new THREE.Mesh(
+                            new THREE.BoxGeometry(0.35, 0.25, 0.01),
+                            new THREE.MeshStandardMaterial({ color: 0xaaaaaa, metalness: 0.8 })
+                        );
+                        fin.position.set(0, 0.24, i);
+                        group.add(fin);
+                    }
+                    break;
+
+                case 4: // TX120 GPU
+                    // GPU PCB
+                    const pcb = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.4, 0.05), material);
+                    group.add(pcb);
+                    // Cooler shroud
+                    const shroud = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.75, 0.35, 0.15),
+                        new THREE.MeshStandardMaterial({ color: 0x222222 })
+                    );
+                    shroud.position.z = 0.1;
+                    group.add(shroud);
+                    // Fans
+                    for (let x of [-0.2, 0.2]) {
+                        const fan = new THREE.Mesh(
+                            new THREE.CylinderGeometry(0.12, 0.12, 0.02, 16),
+                            new THREE.MeshStandardMaterial({ color: 0x333333 })
+                        );
+                        fan.rotation.x = Math.PI / 2;
+                        fan.position.set(x, 0, 0.18);
+                        fan.userData.isFan = true;
+                        group.add(fan);
+                    }
+                    break;
+
+                case 5: // GP50 GPU (fallback if GLB fails)
+                    // Larger triple-fan GPU
+                    const gpuPcb = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.5, 0.05), material);
+                    group.add(gpuPcb);
+                    const gpuShroud = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.95, 0.45, 0.2),
+                        new THREE.MeshStandardMaterial({ color: 0x1a1a1a })
+                    );
+                    gpuShroud.position.z = 0.125;
+                    group.add(gpuShroud);
+                    // Triple fans
+                    for (let x of [-0.3, 0, 0.3]) {
+                        const gpuFan = new THREE.Mesh(
+                            new THREE.CylinderGeometry(0.1, 0.1, 0.02, 16),
+                            new THREE.MeshStandardMaterial({ color: 0x444444 })
+                        );
+                        gpuFan.rotation.x = Math.PI / 2;
+                        gpuFan.position.set(x, 0, 0.23);
+                        gpuFan.userData.isFan = true;
+                        group.add(gpuFan);
+                    }
+                    break;
+            }
+        }
+
+        // ═══════════════════════════════════════════════════════════════════
+        // CASE/FRAME CREATION AND COMPONENT MANAGEMENT
+        // ═══════════════════════════════════════════════════════════════════
+
+        function createCaseModel(caseType) {
+            const caseConfig = CASE_TYPES[caseType];
+            const group = new THREE.Group();
+
+            const material = new THREE.MeshStandardMaterial({
+                color: caseConfig.color,
+                transparent: true,
+                opacity: 0.8,
+                metalness: 0.3,
+                roughness: 0.7
+            });
+
+            if (caseType === 'mining_rig') {
+                // Open frame mining rig
+                const frameMat = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.8 });
+
+                // Base frame
+                const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.05, 0.8), frameMat);
+                base.position.y = 0;
+                group.add(base);
+
+                // Vertical supports
+                const positions = [[-1.1, 0, -0.35], [1.1, 0, -0.35], [-1.1, 0, 0.35], [1.1, 0, 0.35]];
+                positions.forEach(pos => {
+                    const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.6, 0.05), frameMat);
+                    post.position.set(pos[0], 0.3, pos[2]);
+                    group.add(post);
+                });
+
+                // Top rail for GPUs
+                const topRail = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.03, 0.05), frameMat);
+                topRail.position.set(0, 0.6, -0.35);
+                group.add(topRail);
+
+                // GPU slot indicators (12 slots)
+                for (let i = 0; i < 12; i++) {
+                    const slotX = -1.0 + (i % 6) * 0.36;
+                    const slotZ = i < 6 ? -0.15 : 0.15;
+                    const slot = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.3, 0.02, 0.4),
+                        new THREE.MeshStandardMaterial({ color: 0x004400, emissive: 0x002200 })
+                    );
+                    slot.position.set(slotX, 0.03, slotZ);
+                    slot.userData.isSlot = true;
+                    slot.userData.slotIndex = i;
+                    slot.userData.slotType = 'gpu';
+                    group.add(slot);
+                }
+
+            } else if (caseType === 'server') {
+                // Server tower case
+                const body = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.7, 1.6, 0.55),
+                    material
+                );
+                body.position.y = 0.8;
+                group.add(body);
+
+                // Front panel
+                const front = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.72, 1.62, 0.02),
+                    new THREE.MeshStandardMaterial({ color: 0x1a1a1a })
+                );
+                front.position.set(0, 0.8, 0.285);
+                group.add(front);
+
+                // GPU slots (4 slots, vertical)
+                for (let i = 0; i < 4; i++) {
+                    const slot = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.5, 0.25, 0.02),
+                        new THREE.MeshStandardMaterial({ color: 0x004400, emissive: 0x002200 })
+                    );
+                    slot.position.set(0, 0.3 + i * 0.35, -0.26);
+                    slot.userData.isSlot = true;
+                    slot.userData.slotIndex = i;
+                    slot.userData.slotType = 'gpu';
+                    group.add(slot);
+                }
+
+            } else { // gaming_pc
+                // PC case
+                const body = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.5, 1.0, 0.45),
+                    material
+                );
+                body.position.y = 0.5;
+                group.add(body);
+
+                // Glass side panel
+                const glass = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.9, 0.4),
+                    new THREE.MeshStandardMaterial({ color: 0x003333, transparent: true, opacity: 0.4 })
+                );
+                glass.position.set(0.251, 0.5, 0);
+                glass.rotation.y = Math.PI / 2;
+                group.add(glass);
+
+                // GPU slots (2 slots)
+                for (let i = 0; i < 2; i++) {
+                    const slot = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.35, 0.15, 0.02),
+                        new THREE.MeshStandardMaterial({ color: 0x004400, emissive: 0x002200 })
+                    );
+                    slot.position.set(0, 0.35 + i * 0.25, -0.22);
+                    slot.userData.isSlot = true;
+                    slot.userData.slotIndex = i;
+                    slot.userData.slotType = 'gpu';
+                    group.add(slot);
+                }
+            }
+
+            // Store rig data
+            group.userData = {
+                isRig: true,
+                caseType: caseType,
+                name: caseConfig.name,
+                maxGPUs: caseConfig.gpuSlots,
+                maxCPUs: caseConfig.cpuSlots,
+                installedGPUs: [],
+                installedCPUs: [],
+                installedBadge: null
+            };
+
+            return group;
+        }
+
+        function addCase(caseType, x = null, z = null, onTable = false) {
+            const rig = createCaseModel(caseType);
+            const yPos = onTable ? 1.0 : 0;
+            rig.position.set(
+                x !== null ? x : (Math.random() - 0.5) * 8,
+                yPos,
+                z !== null ? z : (Math.random() - 0.5) * 6 - 5
+            );
+            scene.add(rig);
+            rigs.push(rig);
+            miners.push(rig); // Add to miners for raycasting
+
+            console.log(`Added ${CASE_TYPES[caseType].name}`);
+            updateAllRigStats();
+            return rig;
+        }
+
+        function addComponent(tokenId, x = null, z = null) {
+            const hw = NFT_HARDWARE[tokenId];
+            if (!hw || hw.isCase) {
+                console.error('Invalid component token ID:', tokenId);
+                return null;
+            }
+
+            const component = createNFTModel(tokenId);
+            component.position.set(
+                x !== null ? x : (Math.random() - 0.5) * 6,
+                1.2,
+                z !== null ? z : (Math.random() - 0.5) * 4 + 3
+            );
+            component.scale.set(0.5, 0.5, 0.5); // Smaller for components
+            component.userData.isComponent = true;
+            component.userData.installedIn = null;
+            scene.add(component);
+            looseComponents.push(component);
+            miners.push(component);
+
+            console.log(`Added component: ${hw.name}`);
+            return component;
+        }
+
+        function tryInstallComponent(component, rig) {
+            const compData = component.userData;
+            const rigData = rig.userData;
+
+            if (!compData.componentType || !rigData.isRig) return false;
+
+            // Check if can install
+            if (compData.componentType === 'gpu') {
+                if (rigData.installedGPUs.length >= rigData.maxGPUs) {
+                    console.log('No GPU slots available');
+                    return false;
+                }
+                // Install GPU
+                const slotIndex = rigData.installedGPUs.length;
+                rigData.installedGPUs.push(component);
+                component.userData.installedIn = rig;
+
+                // Position in slot
+                positionComponentInSlot(component, rig, 'gpu', slotIndex);
+
+                // Remove from loose components
+                const idx = looseComponents.indexOf(component);
+                if (idx > -1) looseComponents.splice(idx, 1);
+
+                console.log(`Installed ${compData.name} in ${rigData.name} (GPU slot ${slotIndex + 1}/${rigData.maxGPUs})`);
+                updateRigStats(rig);
+                return true;
+
+            } else if (compData.componentType === 'cpu') {
+                if (rigData.installedCPUs.length >= rigData.maxCPUs) {
+                    console.log('No CPU slots available');
+                    return false;
+                }
+                rigData.installedCPUs.push(component);
+                component.userData.installedIn = rig;
+                positionComponentInSlot(component, rig, 'cpu', rigData.installedCPUs.length - 1);
+
+                const idx = looseComponents.indexOf(component);
+                if (idx > -1) looseComponents.splice(idx, 1);
+
+                console.log(`Installed ${compData.name} in ${rigData.name}`);
+                updateRigStats(rig);
+                return true;
+
+            } else if (compData.componentType === 'badge') {
+                if (rigData.installedBadge) {
+                    console.log('Badge slot occupied');
+                    return false;
+                }
+                rigData.installedBadge = component;
+                component.userData.installedIn = rig;
+
+                // Position badge on top
+                component.position.copy(rig.position);
+                component.position.y = rig.userData.caseType === 'mining_rig' ? 0.7 : 1.2;
+
+                const idx = looseComponents.indexOf(component);
+                if (idx > -1) looseComponents.splice(idx, 1);
+
+                console.log(`Installed Genesis Badge on ${rigData.name}`);
+                updateRigStats(rig);
+                return true;
+            }
+
+            return false;
+        }
+
+        function positionComponentInSlot(component, rig, slotType, slotIndex) {
+            const rigPos = rig.position;
+            const caseType = rig.userData.caseType;
+
+            component.scale.set(0.3, 0.3, 0.3);
+
+            if (caseType === 'mining_rig') {
+                const slotX = -1.0 + (slotIndex % 6) * 0.36;
+                const slotZ = slotIndex < 6 ? -0.15 : 0.15;
+                component.position.set(rigPos.x + slotX, rigPos.y + 0.25, rigPos.z + slotZ);
+                component.rotation.x = -Math.PI / 6; // Angled like real mining rigs
+            } else if (caseType === 'server') {
+                component.position.set(rigPos.x, rigPos.y + 0.3 + slotIndex * 0.35, rigPos.z - 0.1);
+                component.rotation.y = Math.PI;
+            } else { // gaming_pc
+                component.position.set(rigPos.x, rigPos.y + 0.35 + slotIndex * 0.25, rigPos.z - 0.1);
+                component.rotation.y = Math.PI;
+            }
+        }
+
+        function removeComponentFromRig(component) {
+            const rig = component.userData.installedIn;
+            if (!rig) return;
+
+            const rigData = rig.userData;
+            const compData = component.userData;
+
+            if (compData.componentType === 'gpu') {
+                const idx = rigData.installedGPUs.indexOf(component);
+                if (idx > -1) rigData.installedGPUs.splice(idx, 1);
+            } else if (compData.componentType === 'cpu') {
+                const idx = rigData.installedCPUs.indexOf(component);
+                if (idx > -1) rigData.installedCPUs.splice(idx, 1);
+            } else if (compData.componentType === 'badge') {
+                rigData.installedBadge = null;
+            }
+
+            component.userData.installedIn = null;
+            component.scale.set(0.5, 0.5, 0.5);
+            looseComponents.push(component);
+            updateRigStats(rig);
+        }
+
+        function calculateRigStats(rig) {
+            const data = rig.userData;
+            let totalHashrate = 0;
+            let totalPower = 0;
+            let totalEfficiency = 0;
+            let totalLuck = 0;
+            let componentCount = 0;
+
+            // Sum GPU stats
+            data.installedGPUs.forEach(gpu => {
+                totalHashrate += gpu.userData.hashrate || 0;
+                totalPower += gpu.userData.power || 0;
+                totalEfficiency += gpu.userData.efficiency || 0;
+                componentCount++;
+            });
+
+            // Sum CPU stats
+            data.installedCPUs.forEach(cpu => {
+                totalHashrate += cpu.userData.hashrate || 0;
+                totalPower += cpu.userData.power || 0;
+                totalEfficiency += cpu.userData.efficiency || 0;
+                componentCount++;
+            });
+
+            // Badge bonus (multiplicative)
+            let badgeMultiplier = 1.0;
+            if (data.installedBadge) {
+                const badge = data.installedBadge.userData;
+                badgeMultiplier = 1.0 + (badge.efficiency + badge.luck) / 100;
+                totalLuck += badge.luck || 0;
+            }
+
+            const avgEfficiency = componentCount > 0 ? totalEfficiency / componentCount : 0;
+            const effectiveHashrate = Math.round(totalHashrate * badgeMultiplier * (1 + avgEfficiency / 100));
+
+            return {
+                name: data.name,
+                gpuCount: data.installedGPUs.length,
+                maxGPUs: data.maxGPUs,
+                cpuCount: data.installedCPUs.length,
+                maxCPUs: data.maxCPUs,
+                hasBadge: !!data.installedBadge,
+                rawHashrate: totalHashrate,
+                effectiveHashrate: effectiveHashrate,
+                power: totalPower,
+                efficiency: avgEfficiency,
+                luck: totalLuck,
+                badgeMultiplier: badgeMultiplier
+            };
+        }
+
+        function updateRigStats(rig) {
+            const stats = calculateRigStats(rig);
+
+            // Update slot colors
+            rig.traverse(child => {
+                if (child.userData.isSlot) {
+                    const isFilled = child.userData.slotIndex < rig.userData.installedGPUs.length;
+                    child.material.color.setHex(isFilled ? 0x00ff00 : 0x004400);
+                    child.material.emissive.setHex(isFilled ? 0x00ff00 : 0x002200);
+                }
+            });
+
+            updateAllRigStats();
+        }
+
+        function updateAllRigStats() {
+            const panel = document.getElementById('rig-stats');
+            const content = document.getElementById('rig-stats-content');
+
+            if (rigs.length === 0) {
+                panel.style.display = 'none';
+                return;
+            }
+
+            panel.style.display = 'block';
+            let html = '';
+            let totalHash = 0;
+            let totalPower = 0;
+
+            rigs.forEach((rig, i) => {
+                const s = calculateRigStats(rig);
+                totalHash += s.effectiveHashrate;
+                totalPower += s.power;
+
+                html += `
+                    <div style="margin-bottom:10px; padding:8px; border:1px solid #003300; border-radius:3px;">
+                        <div style="color:#00ffff; font-weight:bold;">${s.name}</div>
+                        <div>GPUs: ${s.gpuCount}/${s.maxGPUs} | CPUs: ${s.cpuCount}/${s.maxCPUs}</div>
+                        <div>Hashrate: <span style="color:#00ff00;">${s.effectiveHashrate} MH/s</span></div>
+                        <div>Power: <span style="color:#ff8844;">${s.power}W</span></div>
+                        <div>Efficiency: ${s.efficiency.toFixed(0)}%${s.hasBadge ? ' 🏆' : ''}</div>
+                        ${s.hasBadge ? `<div style="color:#ffd700;">Badge Bonus: ${((s.badgeMultiplier-1)*100).toFixed(0)}%</div>` : ''}
+                    </div>
+                `;
+            });
+
+            html += `
+                <div style="margin-top:10px; padding-top:10px; border-top:1px solid #00ffff;">
+                    <div style="color:#ffffff; font-weight:bold;">TOTAL</div>
+                    <div>Hashrate: <span style="color:#00ff00; font-size:14px;">${totalHash} MH/s</span></div>
+                    <div>Power: <span style="color:#ff8844;">${totalPower}W</span></div>
+                </div>
+            `;
+
+            content.innerHTML = html;
+
+            // Update HUD
+            document.getElementById('total-hashrate').textContent = totalHash + ' MH/s';
+            document.getElementById('power-draw').textContent = totalPower + ' W';
+        }
+
+        // ═══════════════════════════════════════════════════════════════════
+        // LEGACY FUNCTIONS
+        // ═══════════════════════════════════════════════════════════════════
+
+        // Add NFT by token ID (legacy - now use addCase or addComponent)
+        function addNFT(tokenId, x = null, z = null) {
+            const hw = NFT_HARDWARE[tokenId];
+            if (!hw) {
+                console.error('Unknown NFT token ID:', tokenId);
+                return null;
+            }
+
+            // Route to appropriate function
+            if (hw.isCase) {
+                return addCase(hw.caseType, x, z);
+            } else {
+                return addComponent(tokenId, x, z);
+            }
+        }
+
+        // Legacy addMiner function
+        function addMiner(type, x = null, z = null) {
+            // Map old types to new system
+            if (type === 'cpu') return addComponent(3, x, z);
+            if (type === 'gpu') return addComponent(5, x, z);
+            if (type === 'server') return addCase('server', x, z);
+            if (type === 'gaming_pc') return addCase('gaming_pc', x, z);
+            return null;
+        }
+
+        // Original addNFT logic for backwards compatibility
+        function addNFTLegacy(tokenId, x = null, z = null) {
+            const hw = NFT_HARDWARE[tokenId];
+            if (!hw) return null;
+
+            const miner = createNFTModel(tokenId);
+            miner.position.set(
+                x !== null ? x : (Math.random() - 0.5) * 10,
+                1.2,
+                z !== null ? z : (Math.random() - 0.5) * 6
+            );
+            miner.castShadow = true;
+            miner.userData.tokenId = tokenId;
+            miner.userData.nftData = hw;
+            scene.add(miner);
+            miners.push(miner);
+
+            // Update stats
+            stats.totalHashrate += hw.hashrate;
+            stats.powerDraw += hw.power;
+            updateHUD();
+
+            console.log(`Added NFT #${tokenId}: ${hw.name}`);
+            return miner;
+        }
+
+        // Legacy addMiner function
+        function addMiner(type, x = null, z = null) {
+            const hw = HARDWARE[type];
+            if (!hw) return null;
+
+            // If it has a tokenId, use addNFT
+            if (hw.tokenId) {
+                return addNFT(hw.tokenId, x, z);
+            }
+
+            const miner = createMinerModel(type);
+            miner.position.set(
+                x !== null ? x : (Math.random() - 0.5) * 10,
+                1.2,
+                z !== null ? z : (Math.random() - 0.5) * 6
+            );
+            miner.castShadow = true;
+            scene.add(miner);
+            miners.push(miner);
+
+            // Update stats
+            stats.totalHashrate += hw.hashrate;
+            stats.powerDraw += hw.power;
+            updateHUD();
+
+            return miner;
+        }
+
+        function mineBlock() {
+            // Animate all miners
+            miners.forEach(miner => {
+                const startY = miner.position.y;
+                const jumpAnimation = setInterval(() => {
+                    miner.position.y += 0.1;
+                    if (miner.position.y > startY + 0.3) {
+                        clearInterval(jumpAnimation);
+                        const fallAnimation = setInterval(() => {
+                            miner.position.y -= 0.1;
+                            if (miner.position.y <= startY) {
+                                miner.position.y = startY;
+                                clearInterval(fallAnimation);
+                            }
+                        }, 30);
+                    }
+                }, 30);
+            });
+
+            // Update stats
+            stats.blocksMined++;
+            stats.wattEarned += 0.01 * (stats.totalHashrate / 1000);
+
+            // Random chain
+            const chains = Object.keys(stats.chains);
+            const chain = chains[Math.floor(Math.random() * chains.length)];
+            stats.chains[chain]++;
+
+            updateHUD();
+
+            // Send mine request to API
+            fetch('http://localhost:8899/chains/' + chain + '/mine', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: '3d_mine', payload: { source: 'mining_room' } })
+            }).catch(e => console.log('API not available'));
+        }
+
+        function toggleNuChain() {
+            // Open nuChain status
+            fetch('http://localhost:8899/nuchain/status')
+                .then(r => r.json())
+                .then(data => {
+                    alert(`nuChain zkRollup Status:\n\nState Root: ${data.state_root.substr(0, 20)}...\nTotal Batches: ${data.total_batches}\nMempool: ${data.mempool_size}\n\nIn Memory of GHOST`);
+                })
+                .catch(e => alert('nuChain API not available'));
+        }
+
+        function fetchStats() {
+            fetch('http://localhost:8899/chains')
+                .then(r => r.json())
+                .then(data => {
+                    if (data.chains) {
+                        Object.keys(data.chains).forEach(chain => {
+                            stats.chains[chain] = data.chains[chain].height || 0;
+                        });
+                        stats.blocksMined = data.total_height || 0;
+                    }
+                    updateHUD();
+                })
+                .catch(e => console.log('API not available'));
+
+            // Refresh every 10 seconds
+            setTimeout(fetchStats, 10000);
+        }
+
+        function updateHUD() {
+            document.getElementById('total-hashrate').textContent = stats.totalHashrate.toLocaleString() + ' MH/s';
+            document.getElementById('power-draw').textContent = stats.powerDraw.toLocaleString() + ' W';
+            document.getElementById('blocks-mined').textContent = stats.blocksMined;
+            document.getElementById('watt-earned').textContent = stats.wattEarned.toFixed(4);
+
+            Object.keys(stats.chains).forEach(chain => {
+                const el = document.getElementById(chain + '-blocks');
+                if (el) el.textContent = stats.chains[chain];
+            });
+        }
+
+        function onMouseClick(event) {
+            const mouse = new THREE.Vector2(
+                (event.clientX / window.innerWidth) * 2 - 1,
+                -(event.clientY / window.innerHeight) * 2 + 1
+            );
+
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(mouse, camera);
+
+            const intersects = raycaster.intersectObjects(miners, true);
+
+            if (intersects.length > 0) {
+                let obj = intersects[0].object;
+                while (obj.parent && !obj.userData.type) {
+                    obj = obj.parent;
+                }
+
+                if (obj.userData.type) {
+                    selectedObject = obj;
+                    showInfoPanel(obj.userData);
+                }
+            } else {
+                hideInfoPanel();
+            }
+        }
+
+        function showInfoPanel(data) {
+            const panel = document.getElementById('info-panel');
+            document.getElementById('selected-name').textContent = data.name;
+            document.getElementById('selected-info').innerHTML = `
+                <div class="stat-row"><span>Type:</span><span class="stat-value">${data.type.toUpperCase()}</span></div>
+                <div class="stat-row"><span>Hashrate:</span><span class="stat-value">${data.hashrate} MH/s</span></div>
+                <div class="stat-row"><span>Power:</span><span class="stat-value">${data.power} W</span></div>
+                <div class="stat-row"><span>Efficiency:</span><span class="stat-value">${(data.hashrate / data.power * 1000).toFixed(2)} kH/W</span></div>
+            `;
+            panel.style.display = 'block';
+        }
+
+        function hideInfoPanel() {
+            document.getElementById('info-panel').style.display = 'none';
+            selectedObject = null;
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = clock.getDelta();
+
+            // WASD Movement - move camera target and camera together
+            if (moveState.forward || moveState.backward || moveState.left || moveState.right) {
+                const direction = new THREE.Vector3();
+                camera.getWorldDirection(direction);
+                direction.y = 0; // Keep movement horizontal
+                direction.normalize();
+
+                const right = new THREE.Vector3();
+                right.crossVectors(direction, new THREE.Vector3(0, 1, 0));
+
+                const moveVector = new THREE.Vector3();
+
+                if (moveState.forward) moveVector.add(direction);
+                if (moveState.backward) moveVector.sub(direction);
+                if (moveState.right) moveVector.add(right);
+                if (moveState.left) moveVector.sub(right);
+
+                moveVector.normalize().multiplyScalar(moveSpeed * delta);
+
+                camera.position.add(moveVector);
+                controls.target.add(moveVector);
+            }
+
+            // Rotate fans
+            miners.forEach(miner => {
+                miner.traverse(child => {
+                    if (child.userData.isFan) {
+                        child.rotation.z += delta * 10;
+                    }
+                });
+            });
+
+            // Pulse Genesis Badge glow
+            miners.forEach(miner => {
+                if (miner.userData.tokenId === 2) {
+                    const pulse = Math.sin(Date.now() * 0.003) * 0.5 + 0.5;
+                    miner.traverse(child => {
+                        if (child.material && child.material.emissive) {
+                            child.material.emissiveIntensity = 0.3 + pulse * 0.4;
+                        }
+                    });
+                }
+            });
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>

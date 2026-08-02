@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Mining Room - Simple</title>
+    <style>
+        * { margin: 0; padding: 0; }
+        body { overflow: hidden; }
+        #container { width: 100vw; height: 100vh; }
+        #ui {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.8);
+            color: #0f0;
+            padding: 15px;
+            font-family: monospace;
+            z-index: 100;
+        }
+        #status {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,100,0,0.9);
+            color: #0f0;
+            padding: 15px;
+            display: none;
+            z-index: 200;
+        }
+        button {
+            background: #030;
+            color: #0f0;
+            border: 1px solid #0f0;
+            padding: 8px 15px;
+            margin: 5px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div id="container"></div>
+    <div id="ui">
+        <h3>Mining Room</h3>
+        <div style="color: #ff0; font-size: 10px;" id="render-info">GPU Accelerated</div>
+        <div>Click component, then click case to install</div>
+        <hr style="margin: 10px 0; border-color: #030;">
+        <div style="color: #0ff; margin: 5px 0;">Cases/Rigs:</div>
+        <button onclick="addModel('pcCase')">+ PC Case</button>
+        <button onclick="addModel('miningRigFrame')">+ Rig Frame</button>
+        <button onclick="addModel('assembledRig')">+ Complete Rig</button>
+        <div style="color: #f80; margin: 5px 0;">Components:</div>
+        <button onclick="addModel('gp720')">+ GP720 GPU</button>
+        <button onclick="addModel('bitHammer')">+ CPU</button>
+        <button onclick="addModel('motherboard')">+ Motherboard</button>
+        <div style="color: #4f4; margin: 5px 0;">Peripherals:</div>
+        <button onclick="addModel('monitor')">+ Monitor</button>
+        <button onclick="addModel('keyboard')">+ Keyboard</button>
+        <button onclick="addModel('mouse')">+ Mouse</button>
+    </div>
+    <div id="status">Click to place</div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+
+    <script>
+        let scene, camera, renderer, controls;
+        let objects = [];
+        let selected = null;
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        const gltfLoader = new THREE.GLTFLoader();
+
+        // Model cache to avoid reloading
+        const modelCache = {};
+
+        // Available GLB models
+        const MODELS = {
+            // Cases/Frames
+            miningRigFrame: { path: '/assets/3d_models/components/mining%20rig%20frame.glb', name: 'Mining Rig Frame (Empty)', type: 'case', slots: 12 },
+            pcCase: { path: '/assets/3d_models/components/Free%20Mint%20PC%20case.glb', name: 'PC Case', type: 'case', slots: 2 },
+            // Complete assembled rig
+            assembledRig: { path: '/assets/3d_models/components/GP%2050%20GPU.glb', name: 'Complete Mining Rig', type: 'assembled' },
+            // Components
+            gp720: { path: '/assets/3d_models/components/GP%20720.glb', name: 'GP 720 GPU', type: 'gpu' },
+            bitHammer: { path: '/assets/3d_models/components/bit%20hammer.glb', name: 'Bit Hammer CPU', type: 'cpu' },
+            motherboard: { path: '/assets/3d_models/components/motherboard.glb', name: 'Motherboard', type: 'motherboard' },
+            // Peripherals
+            monitor: { path: '/assets/3d_models/components/monitor.glb', name: 'Monitor', type: 'peripheral' },
+            keyboard: { path: '/assets/3d_models/components/keyboard.glb', name: 'Keyboard', type: 'peripheral' },
+            mouse: { path: '/assets/3d_models/components/mouse.glb', name: 'Mouse', type: 'peripheral' }
+        };
+
+        init();
+        animate();
+
+        function init() {
+            // Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(5, 4, 5);
+
+            // Renderer - High quality
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.getElementById('container').appendChild(renderer.domElement);
+
+
+            // Controls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.target.set(0, 1, 0);
+
+            // High quality lighting
+            scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+
+            // Main sun light with high-res shadows
+            const mainLight = new THREE.DirectionalLight(0xffffff, 2.0);
+            mainLight.position.set(5, 15, 5);
+            mainLight.castShadow = true;
+            mainLight.shadow.mapSize.width = 4096;
+            mainLight.shadow.mapSize.height = 4096;
+            mainLight.shadow.camera.near = 0.5;
+            mainLight.shadow.camera.far = 50;
+            mainLight.shadow.camera.left = -10;
+            mainLight.shadow.camera.right = 10;
+            mainLight.shadow.camera.top = 10;
+            mainLight.shadow.camera.bottom = -10;
+            mainLight.shadow.bias = -0.0001;
+            scene.add(mainLight);
+
+            // Fill lights for better model visibility
+            const fillLight1 = new THREE.DirectionalLight(0xffffff, 1.0);
+            fillLight1.position.set(-5, 8, -5);
+            scene.add(fillLight1);
+
+            const fillLight2 = new THREE.DirectionalLight(0xffffff, 0.8);
+            fillLight2.position.set(0, 3, 10);
+            scene.add(fillLight2);
+
+            // Hemisphere light for natural sky/ground lighting
+            const hemiLight = new THREE.HemisphereLight(0x87CEEB, 0x8B4513, 0.6);
+            scene.add(hemiLight);
+
+            // Floor
+            const floor = new THREE.Mesh(
+                new THREE.PlaneGeometry(10, 10),
+                new THREE.MeshStandardMaterial({ color: 0x8B4513 })
+            );
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            // Table
+            const table = new THREE.Mesh(
+                new THREE.BoxGeometry(4, 0.1, 2),
+                new THREE.MeshStandardMaterial({ color: 0x654321 })
+            );
+            table.position.set(0, 1, 0);
+            table.receiveShadow = true;
+            table.castShadow = true;
+            scene.add(table);
+
+            // Load initial models from GLB files
+            loadGLBModel('pcCase', { x: -1.5, y: 1.5, z: 0 }, 0.8);
+            loadGLBModel('miningRigFrame', { x: 1.5, y: 1.2, z: 0 }, 1.2);
+
+            // Click handler
+            renderer.domElement.addEventListener('click', onClick);
+            window.addEventListener('resize', onResize);
+
+            // Show render resolution
+            const pr = renderer.getPixelRatio();
+            document.getElementById('render-info').textContent =
+                Math.round(window.innerWidth * pr) + 'x' + Math.round(window.innerHeight * pr);
+        }
+
+        function createCase(color) {
+            const group = new THREE.Group();
+            const body = new THREE.Mesh(
+                new THREE.BoxGeometry(0.5, 0.8, 0.4),
+                new THREE.MeshStandardMaterial({ color: color })
+            );
+            group.add(body);
+            return group;
+        }
+
+        function createRigFrame() {
+            const group = new THREE.Group();
+            const mat = new THREE.MeshStandardMaterial({ color: 0x333333 });
+            // Base
+            group.add(new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.6), mat));
+            // Posts
+            [[-0.7, 0.3, -0.25], [0.7, 0.3, -0.25], [-0.7, 0.3, 0.25], [0.7, 0.3, 0.25]].forEach(p => {
+                const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.6, 0.05), mat);
+                post.position.set(...p);
+                group.add(post);
+            });
+            return group;
+        }
+
+        function createGPU() {
+            const group = new THREE.Group();
+            const body = new THREE.Mesh(
+                new THREE.BoxGeometry(0.3, 0.15, 0.08),
+                new THREE.MeshStandardMaterial({ color: 0x44ff44 })
+            );
+            group.add(body);
+            group.userData = { name: 'GPU', isComponent: true, type: 'gpu' };
+            return group;
+        }
+
+        function createCPU() {
+            const group = new THREE.Group();
+            const body = new THREE.Mesh(
+                new THREE.BoxGeometry(0.15, 0.05, 0.15),
+                new THREE.MeshStandardMaterial({ color: 0xff4444 })
+            );
+            group.add(body);
+            group.userData = { name: 'CPU', isComponent: true, type: 'cpu' };
+            return group;
+        }
+
+        function loadGLBModel(modelKey, position, scale = 1) {
+            const modelInfo = MODELS[modelKey];
+            if (!modelInfo) return;
+
+            const status = document.getElementById('status');
+            status.textContent = 'Loading ' + modelInfo.name + '...';
+            status.style.display = 'block';
+
+            // Check cache first
+            if (modelCache[modelKey]) {
+                const clone = modelCache[modelKey].clone();
+                setupLoadedModel(clone, modelInfo, position, scale);
+                status.style.display = 'none';
+                return;
+            }
+
+            gltfLoader.load(
+                modelInfo.path,
+                (gltf) => {
+                    const model = gltf.scene;
+                    modelCache[modelKey] = model; // Cache it
+
+                    const clone = model.clone();
+                    setupLoadedModel(clone, modelInfo, position, scale);
+                    status.style.display = 'none';
+                },
+                undefined,
+                (error) => {
+                    console.error('Error loading model:', error);
+                    status.textContent = 'Error loading model';
+                    setTimeout(() => { status.style.display = 'none'; }, 2000);
+                }
+            );
+        }
+
+        function setupLoadedModel(model, modelInfo, position, scale) {
+            // Scale and center
+            const box = new THREE.Box3().setFromObject(model);
+            const size = box.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const s = scale / maxDim;
+            model.scale.set(s, s, s);
+
+            const center = box.getCenter(new THREE.Vector3());
+            model.position.set(
+                position.x - center.x * s,
+                position.y - center.y * s,
+                position.z - center.z * s
+            );
+
+            model.userData = {
+                name: modelInfo.name,
+                isCase: modelInfo.type === 'case',
+                isComponent: ['gpu', 'cpu', 'motherboard', 'peripheral'].includes(modelInfo.type),
+                type: modelInfo.type,
+                slots: modelInfo.slots || 6,
+                installed: []
+            };
+
+            model.traverse(c => {
+                if (c.isMesh) {
+                    c.castShadow = true;
+                    c.receiveShadow = true;
+                }
+            });
+
+            scene.add(model);
+            objects.push(model);
+        }
+
+        function installComponent(component, caseObj) {
+            const status = document.getElementById('status');
+            const caseData = caseObj.userData;
+            const compData = component.userData;
+
+            // Check slots
+            if (!caseData.installed) caseData.installed = [];
+            if (caseData.installed.length >= caseData.slots) {
+                status.textContent = 'No slots available in ' + caseData.name;
+                status.style.display = 'block';
+                setTimeout(() => { status.style.display = 'none'; }, 1500);
+                return;
+            }
+
+            // Get case bounding box for positioning
+            const caseBox = new THREE.Box3().setFromObject(caseObj);
+            const caseCenter = caseBox.getCenter(new THREE.Vector3());
+            const caseSize = caseBox.getSize(new THREE.Vector3());
+
+            // Position based on component type
+            const slotIndex = caseData.installed.length;
+            let offsetX = 0, offsetY = 0, offsetZ = 0;
+
+            if (compData.type === 'motherboard') {
+                // Motherboard goes flat inside
+                offsetY = caseSize.y * 0.3;
+                component.rotation.x = -Math.PI / 2;
+            } else if (compData.type === 'gpu') {
+                // GPUs stack vertically
+                offsetX = (slotIndex % 2 === 0 ? -1 : 1) * caseSize.x * 0.2;
+                offsetY = caseSize.y * 0.4 + slotIndex * 0.15;
+                offsetZ = caseSize.z * 0.1;
+            } else if (compData.type === 'cpu') {
+                // CPU on motherboard
+                offsetY = caseSize.y * 0.35;
+            } else {
+                // Default positioning
+                offsetY = caseSize.y * 0.3 + slotIndex * 0.1;
+            }
+
+            // Attach to case
+            component.position.set(
+                caseCenter.x + offsetX,
+                caseCenter.y + offsetY,
+                caseCenter.z + offsetZ
+            );
+
+            // Scale down component to fit
+            const compBox = new THREE.Box3().setFromObject(component);
+            const compSize = compBox.getSize(new THREE.Vector3());
+            const maxCompDim = Math.max(compSize.x, compSize.y, compSize.z);
+            const maxCaseDim = Math.min(caseSize.x, caseSize.z) * 0.8;
+            if (maxCompDim > maxCaseDim) {
+                const scaleFactor = maxCaseDim / maxCompDim;
+                component.scale.multiplyScalar(scaleFactor);
+            }
+
+            caseData.installed.push(component);
+            component.userData.installedIn = caseObj;
+
+            clearSelection();
+            status.textContent = compData.name + ' installed in ' + caseData.name + '!';
+            status.style.display = 'block';
+            setTimeout(() => { status.style.display = 'none'; }, 1500);
+        }
+
+        function addModel(modelKey) {
+            const scales = {
+                pcCase: 1.0,
+                miningRigFrame: 1.5,
+                assembledRig: 2.0,
+                gp720: 0.5,
+                bitHammer: 0.4,
+                motherboard: 0.6,
+                monitor: 0.5,
+                keyboard: 0.4,
+                mouse: 0.3
+            };
+            const x = Math.random() * 3 - 1.5;
+            const z = Math.random() * 1.5 - 0.5;
+            loadGLBModel(modelKey, { x: x, y: 1.3, z: z }, scales[modelKey] || 0.5);
+        }
+
+        function onClick(event) {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+
+            const hits = raycaster.intersectObjects(objects, true);
+            let clicked = null;
+
+            if (hits.length > 0) {
+                clicked = hits[0].object;
+                while (clicked.parent && !objects.includes(clicked)) {
+                    clicked = clicked.parent;
+                }
+                if (!objects.includes(clicked)) clicked = null;
+            }
+
+            const status = document.getElementById('status');
+
+            // If we have a selected component and clicked a case, install it
+            if (selected && selected.userData.isComponent && clicked && clicked.userData.isCase) {
+                installComponent(selected, clicked);
+                return;
+            }
+
+            // Select/deselect
+            if (clicked) {
+                if (clicked === selected) {
+                    clearSelection();
+                } else {
+                    selectObject(clicked);
+                }
+            } else {
+                clearSelection();
+            }
+        }
+
+        function selectObject(obj) {
+            clearSelection();
+            selected = obj;
+            obj.traverse(c => {
+                if (c.isMesh) {
+                    c.userData.origColor = c.material.color.getHex();
+                    c.material.emissive = new THREE.Color(0x004400);
+                }
+            });
+            const status = document.getElementById('status');
+            status.textContent = 'Selected: ' + obj.userData.name + (obj.userData.isComponent ? ' - Click case to install' : '');
+            status.style.display = 'block';
+        }
+
+        function clearSelection() {
+            if (selected) {
+                selected.traverse(c => {
+                    if (c.isMesh && c.material.emissive) {
+                        c.material.emissive = new THREE.Color(0x000000);
+                    }
+                });
+            }
+            selected = null;
+            document.getElementById('status').style.display = 'none';
+        }
+
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>

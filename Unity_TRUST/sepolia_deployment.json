@@ -1,0 +1,16 @@
+{
+  "network": "sepolia",
+  "chainId": 11155111,
+  "deployedAt": "2026-01-22",
+  "contracts": {
+    "UnityTrust": "0xa99e6418d06Cd2bE3cb5448CD85235C82f63839e",
+    "ZkDocumentVerifier": "0x5219De52B78529e2894C004ba7295559F2098582"
+  },
+  "deployer": "0x932951ccc368f3aF60f5A135c5f7e670f9DC1B31",
+  "roles": {
+    "admin": "0x932951ccc368f3aF60f5A135c5f7e670f9DC1B31",
+    "trustee": "0x932951ccc368f3aF60f5A135c5f7e670f9DC1B31",
+    "filingAgent": "0x932951ccc368f3aF60f5A135c5f7e670f9DC1B31"
+  },
+  "explorer": "https://sepolia.etherscan.io/address/0xa99e6418d06Cd2bE3cb5448CD85235C82f63839e"
+}

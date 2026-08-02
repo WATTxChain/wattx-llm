@@ -1,0 +1,25 @@
+# WATTxLLM Genesis - Requirements
+# Distributed Intelligence Engine
+
+# Core
+cryptography>=41.0.0  # AES-256-GCM encryption
+
+# Optional: HTTP API
+aiohttp>=3.9.0  # Async HTTP for RPC
+fastapi>=0.104.0  # REST API
+uvicorn>=0.24.0  # ASGI server
+
+# Optional: External LLM APIs (for parasitic learning)
+openai>=1.3.0  # OpenAI API
+anthropic>=0.7.0  # Anthropic API
+google-generativeai>=0.3.0  # Google Gemini
+
+# Optional: Advanced storage
+redis>=5.0.0  # Hot tier caching
+
+# Optional: Monitoring
+prometheus-client>=0.19.0  # Metrics export
+
+# Development
+pytest>=7.4.0  # Testing
+pytest-asyncio>=0.21.0  # Async test support

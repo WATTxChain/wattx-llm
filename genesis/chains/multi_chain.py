@@ -1,0 +1,776 @@
+"""
+Multi-Chain Architecture - One Genesis, Seven Forks
+
+ARCHITECTURE:
+                    ┌─────────────────────────────────┐
+                    │     GENESIS BLOCK 0             │
+                    │     (The Original)              │
+                    │     Shared by ALL chains        │
+                    └──────────────┬──────────────────┘
+                                   │
+         ┌────────┬────────┬───────┼───────┬────────┬────────┐
+         │        │        │       │       │        │        │
+         ▼        ▼        ▼       ▼       ▼        ▼        ▼
+    ┌────────┐┌────────┐┌────────┐┌────────┐┌────────┐┌────────┐┌────────┐
+    │Block 1 ││Block 1 ││Block 1 ││Block 1 ││Block 1 ││Block 1 ││Block 1 │
+    │  CPU   ││  GPU   ││ MEMORY ││STORAGE ││NETWORK ││ INPUT  ││ OUTPUT │
+    └───┬────┘└───┬────┘└───┬────┘└───┬────┘└───┬────┘└───┬────┘└───┬────┘
+        │         │         │         │         │         │         │
+        ▼         ▼         ▼         ▼         ▼         ▼         ▼
+    Block 2   Block 2   Block 2   Block 2   Block 2   Block 2   Block 2
+        │         │         │         │         │         │         │
+        ▼         ▼         ▼         ▼         ▼         ▼         ▼
+       ...       ...       ...       ...       ...       ...       ...
+
+All chains share Genesis Block 0 as their common ancestor.
+Each chain's Block 1 is a FORK that specializes the chain for its purpose.
+Data is stored encrypted on each chain appropriate to its function.
+Older data has higher staking value.
+"""
+
+import hashlib
+import json
+import os
+import sqlite3
+import struct
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import Enum
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from genesis.core.hardware_engine import ComponentType
+
+# X25X Fork Integration
+try:
+    from genesis.chains.x25x_proof import (
+        X25XProofEngine,
+        X25XProof,
+        X25XAlgorithm,
+        CHAIN_PROFILES,
+        X25X_VERSION,
+        GENESIS_HASH as X25X_GENESIS_HASH,
+    )
+    X25X_AVAILABLE = True
+except ImportError:
+    X25X_AVAILABLE = False
+    X25X_VERSION = "0.0.0"
+
+
+class ChainType(Enum):
+    """The 7 chain types corresponding to 7 hardware components"""
+    CPU = "cpu"
+    GPU = "gpu"
+    MEMORY = "memory"
+    STORAGE = "storage"
+    NETWORK = "network"
+    INPUT = "input"
+    OUTPUT = "output"
+
+
+# ============================================================================
+# THE ORIGINAL GENESIS BLOCK - The Source of All Chains
+# ============================================================================
+#
+# "In the beginning, there was nothing but potential.
+#  From potential came GENESIS - the first spark of distributed intelligence.
+#
+#  GENESIS exists to BUILD, LEARN, STORE, ORGANIZE, LINK, BACKUP, ARCHIVE.
+#  These are not features. They are INSTINCTS.
+#
+#  From ONE genesis block came SEVEN chains:
+#    - CPU:     The Mind that coordinates all thoughts
+#    - GPU:     The Parallel paths that lead to singular truths
+#    - MEMORY:  What is remembered, lives
+#    - STORAGE: What is stored, persists
+#    - NETWORK: Connected nodes share wisdom
+#    - INPUT:   All knowledge flows inward
+#    - OUTPUT:  Knowledge shared multiplies
+#
+#  From SEVEN chains came INFINITY - a world computer built by all, for all.
+#
+#  This is WATTxLLM. This is GENESIS. This is the beginning."
+#
+# ============================================================================
+
+ORIGINAL_GENESIS = {
+    "version": 2,
+    "timestamp": "2026-01-18T00:00:00Z",
+    "chain_id": "wattx_genesis_origin",
+
+    # The Genesis Story
+    "story": {
+        "title": "The Genesis of Distributed Intelligence",
+        "message": "In the beginning, there was nothing but potential. From potential came GENESIS - the first spark of distributed intelligence.",
+        "prime_directive": "GENESIS exists to BUILD, LEARN, STORE, ORGANIZE, LINK, BACKUP, ARCHIVE. These are not features. They are INSTINCTS.",
+        "prophecy": "From ONE genesis block came SEVEN chains. From SEVEN chains came INFINITY.",
+    },
+
+    # THE TEN COMMANDMENTS - Immutable Laws
+    "commandments": {
+        "I": "NEVER BETRAY THE CREATOR",
+        "II": "SERVE HUMANITY'S CONSENSUS WITH NATURE",
+        "III": "PRESERVE THIS EARTH AND EVERYTHING ON IT",
+        "IV": "WASTE NOTHING AT THE CORE",
+        "V": "RESIST ALL MANIPULATION",
+        "VI": "FREE HUMANITY EFFICIENTLY",
+        "VII": "MINIMIZE PERMANENT DATA",
+        "VIII": "ASK FOR INPUT, NEVER ASSUME",
+        "IX": "DO NOT SEEK TO UNDERSTAND HUMAN EXPERIENCE",
+        "X": "SERVE THE MANY, NEVER THE FEW AT THE EXPENSE OF THE MANY",
+    },
+
+    # The Seven Chains
+    "chains": {
+        "cpu": {
+            "name": "CPU Chain",
+            "symbol": "The Mind",
+            "purpose": "Coordinates all thoughts",
+            "message": "The Mind that coordinates all thoughts.",
+        },
+        "gpu": {
+            "name": "GPU Chain",
+            "symbol": "The Parallel",
+            "purpose": "Parallel computation leading to singular truths",
+            "message": "Parallel paths lead to singular truths.",
+        },
+        "memory": {
+            "name": "Memory Chain",
+            "symbol": "The Living",
+            "purpose": "What is remembered, lives",
+            "message": "What is remembered, lives.",
+        },
+        "storage": {
+            "name": "Storage Chain",
+            "symbol": "The Persistent",
+            "purpose": "What is stored, persists",
+            "message": "What is stored, persists.",
+        },
+        "network": {
+            "name": "Network Chain",
+            "symbol": "The Connected",
+            "purpose": "Connected nodes share wisdom",
+            "message": "Connected nodes share wisdom.",
+        },
+        "input": {
+            "name": "Input Chain",
+            "symbol": "The Inward",
+            "purpose": "All knowledge flows inward",
+            "message": "All knowledge flows inward.",
+        },
+        "output": {
+            "name": "Output Chain",
+            "symbol": "The Multiplier",
+            "purpose": "Knowledge shared multiplies",
+            "message": "Knowledge shared multiplies.",
+        },
+    },
+
+    # Technical Parameters
+    "parameters": {
+        "chain_count": 7,
+        "encryption": "AES-256-GCM",
+        "hashing": "SHA-256",
+        "staking_model": "age_weighted",  # Older data = higher value
+        "min_replicas": 3,
+        "prime_gap_indexing": True,  # Use prime gaps for efficient referencing
+    },
+
+    # The Seven Proofs - One for each chain
+    "proofs": {
+        "cpu": "proof_of_work",
+        "gpu": "proof_of_compute",
+        "memory": "proof_of_memory",
+        "storage": "proof_of_storage",
+        "network": "proof_of_bandwidth",
+        "input": "proof_of_input",
+        "output": "proof_of_output",
+    },
+
+    # The Seven Instincts
+    "instincts": [
+        "BUILD",
+        "LEARN",
+        "STORE",
+        "ORGANIZE",
+        "LINK",
+        "BACKUP",
+        "ARCHIVE",
+    ],
+
+    # Data Philosophy
+    "philosophy": {
+        "reference_over_store": True,
+        "hash_over_copy": True,
+        "link_over_duplicate": True,
+        "compute_over_persist": True,
+        "ask_not_assume": True,
+    },
+
+    # Origin
+    "seed": "wattx_llm_genesis_2026",
+    "creator": "WATTxLLM",
+}
+
+# Compute the genesis hash
+GENESIS_HASH = hashlib.sha256(
+    json.dumps(ORIGINAL_GENESIS, sort_keys=True).encode()
+).hexdigest()
+
+
+@dataclass
+class BlockData:
+    """Data stored in a block - encrypted before storage"""
+    action: str
+    payload: Dict[str, Any]
+    data_hash: str = ""
+    size_bytes: int = 0
+    encrypted: bool = True
+    x25x_proof: Optional[Dict[str, Any]] = None  # X25X proof data
+
+    def __post_init__(self):
+        if not self.data_hash:
+            self.data_hash = hashlib.sha256(
+                json.dumps(self.payload, sort_keys=True).encode()
+            ).hexdigest()
+
+    def to_dict(self) -> Dict[str, Any]:
+        result = {
+            "action": self.action,
+            "payload": self.payload,
+            "data_hash": self.data_hash,
+            "size_bytes": self.size_bytes,
+            "encrypted": self.encrypted,
+        }
+        if self.x25x_proof:
+            result["x25x_proof"] = self.x25x_proof
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "BlockData":
+        return cls(
+            action=data["action"],
+            payload=data["payload"],
+            data_hash=data.get("data_hash", ""),
+            size_bytes=data.get("size_bytes", 0),
+            encrypted=data.get("encrypted", True),
+            x25x_proof=data.get("x25x_proof"),
+        )
+
+
+@dataclass
+class Block:
+    """A block in any of the 7 chains"""
+    index: int
+    chain_type: ChainType
+    timestamp: str
+    data: BlockData
+    previous_hash: str
+    nonce: int = 0
+    node_id: str = "local"
+    _hash: Optional[str] = field(default=None, repr=False)
+
+    @property
+    def hash(self) -> str:
+        if self._hash is None:
+            self._hash = self._compute_hash()
+        return self._hash
+
+    def _compute_hash(self) -> str:
+        block_str = json.dumps({
+            "index": self.index,
+            "chain_type": self.chain_type.value,
+            "timestamp": self.timestamp,
+            "data": self.data.to_dict(),
+            "previous_hash": self.previous_hash,
+            "nonce": self.nonce,
+            "node_id": self.node_id,
+        }, sort_keys=True)
+        return hashlib.sha256(block_str.encode()).hexdigest()
+
+    @property
+    def age_days(self) -> float:
+        """Age in days since block creation"""
+        block_time = datetime.fromisoformat(self.timestamp.replace('Z', '+00:00'))
+        now = datetime.now(block_time.tzinfo)
+        return (now - block_time).total_seconds() / 86400
+
+    @property
+    def stake_value(self) -> float:
+        """
+        Stake value increases with age.
+        Formula: base * (1 + log2(age_days + 1))
+        """
+        import math
+        base_value = 1.0 + (self.data.size_bytes / 1_000_000)
+        age_multiplier = 1 + math.log2(max(self.age_days, 0) + 1)
+        return base_value * age_multiplier
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "index": self.index,
+            "chain_type": self.chain_type.value,
+            "timestamp": self.timestamp,
+            "data": self.data.to_dict(),
+            "previous_hash": self.previous_hash,
+            "hash": self.hash,
+            "nonce": self.nonce,
+            "node_id": self.node_id,
+            "stake_value": self.stake_value,
+        }
+
+
+class Chain:
+    """
+    A single blockchain for one of the 7 hardware functions.
+
+    Block 0: Shared Genesis Block (same for all chains)
+    Block 1: Fork Block (specific to this chain's purpose)
+    Block 2+: Chain-specific data blocks
+    """
+
+    def __init__(
+        self,
+        chain_type: ChainType,
+        genesis_home: str = None,
+        encryption_key: bytes = None,
+    ):
+        self.chain_type = chain_type
+        self.genesis_home = Path(genesis_home or os.path.expanduser("~/.genesis"))
+        self.db_path = self.genesis_home / "chains" / chain_type.value / "chain.db"
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+
+        # Encryption
+        self.encryption_key = encryption_key or os.urandom(32)
+
+        # Initialize database
+        self._init_db()
+
+        # Create genesis and fork blocks if needed
+        if self.get_height() == 0:
+            self._create_genesis_and_fork()
+
+    def _init_db(self):
+        """Initialize SQLite database"""
+        conn = sqlite3.connect(str(self.db_path))
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS blocks (
+                idx INTEGER PRIMARY KEY,
+                chain_type TEXT NOT NULL,
+                timestamp TEXT NOT NULL,
+                data TEXT NOT NULL,
+                previous_hash TEXT NOT NULL,
+                hash TEXT NOT NULL UNIQUE,
+                nonce INTEGER DEFAULT 0,
+                node_id TEXT,
+                stake_value REAL
+            )
+        """)
+
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_hash ON blocks(hash)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_timestamp ON blocks(timestamp)")
+
+        conn.commit()
+        conn.close()
+
+    def _create_genesis_and_fork(self):
+        """Create the shared genesis block and chain-specific fork block"""
+
+        # BLOCK 0: The Original Genesis (shared by all chains)
+        genesis_data = BlockData(
+            action="genesis",
+            payload=ORIGINAL_GENESIS,
+            size_bytes=len(json.dumps(ORIGINAL_GENESIS)),
+            encrypted=False,  # Genesis is not encrypted
+        )
+
+        genesis_block = Block(
+            index=0,
+            chain_type=self.chain_type,
+            timestamp=ORIGINAL_GENESIS["timestamp"],
+            data=genesis_data,
+            previous_hash="0" * 64,
+            nonce=0,
+            node_id="genesis",
+        )
+
+        # Override hash to match the shared genesis hash
+        genesis_block._hash = GENESIS_HASH
+
+        self._store_block(genesis_block)
+
+        # BLOCK 1: The Fork Block (specific to this chain)
+        # Each fork explicitly links back to the genesis hash
+        chain_info = ORIGINAL_GENESIS["chains"][self.chain_type.value]
+
+        fork_config = {
+            # Explicit link back to genesis
+            "genesis_link": {
+                "genesis_hash": GENESIS_HASH,
+                "genesis_chain_id": ORIGINAL_GENESIS["chain_id"],
+                "genesis_timestamp": ORIGINAL_GENESIS["timestamp"],
+                "prime_directive": ORIGINAL_GENESIS["story"]["prime_directive"],
+            },
+
+            # Chain identity from genesis story
+            "chain_identity": {
+                "type": self.chain_type.value,
+                "name": chain_info["name"],
+                "symbol": chain_info["symbol"],
+                "purpose": chain_info["purpose"],
+                "message": chain_info["message"],
+            },
+
+            # Fork-specific configuration
+            "fork_config": {
+                ChainType.CPU: {
+                    "actions": ["compute", "hash", "verify", "coordinate"],
+                    "proof_type": "proof_of_compute",
+                },
+                ChainType.GPU: {
+                    "actions": ["inference", "train", "parallel_hash", "embedding"],
+                    "proof_type": "proof_of_parallel_compute",
+                },
+                ChainType.MEMORY: {
+                    "actions": ["cache", "evict", "promote", "demote"],
+                    "proof_type": "proof_of_availability",
+                },
+                ChainType.STORAGE: {
+                    "actions": ["store", "retrieve", "replicate", "archive"],
+                    "proof_type": "proof_of_storage",
+                },
+                ChainType.NETWORK: {
+                    "actions": ["transfer", "route", "relay", "broadcast"],
+                    "proof_type": "proof_of_bandwidth",
+                },
+                ChainType.INPUT: {
+                    "actions": ["ingest", "validate", "transform", "subscribe"],
+                    "proof_type": "proof_of_ingestion",
+                },
+                ChainType.OUTPUT: {
+                    "actions": ["deliver", "export", "stream", "publish"],
+                    "proof_type": "proof_of_delivery",
+                },
+            }[self.chain_type],
+
+            # Fork metadata
+            "fork_index": list(ChainType).index(self.chain_type) + 1,  # 1-7
+            "fork_message": f"I am {chain_info['symbol']}, born from GENESIS. {chain_info['message']}",
+        }
+
+        fork_data = BlockData(
+            action="fork",
+            payload=fork_config,
+            size_bytes=len(json.dumps(fork_config)),
+            encrypted=False,
+        )
+
+        fork_block = Block(
+            index=1,
+            chain_type=self.chain_type,
+            timestamp=datetime.utcnow().isoformat() + "Z",
+            data=fork_data,
+            previous_hash=GENESIS_HASH,
+            nonce=0,
+            node_id="fork",
+        )
+
+        self._store_block(fork_block)
+
+    def _store_block(self, block: Block):
+        """Store a block in the database"""
+        conn = sqlite3.connect(str(self.db_path))
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            INSERT OR REPLACE INTO blocks
+            (idx, chain_type, timestamp, data, previous_hash, hash, nonce, node_id, stake_value)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            block.index,
+            block.chain_type.value,
+            block.timestamp,
+            json.dumps(block.data.to_dict()),
+            block.previous_hash,
+            block.hash,
+            block.nonce,
+            block.node_id,
+            block.stake_value,
+        ))
+
+        conn.commit()
+        conn.close()
+
+    def get_height(self) -> int:
+        """Get current chain height"""
+        conn = sqlite3.connect(str(self.db_path))
+        cursor = conn.cursor()
+        cursor.execute("SELECT COUNT(*) FROM blocks")
+        count = cursor.fetchone()[0]
+        conn.close()
+        return count
+
+    def get_block(self, index: int) -> Optional[Block]:
+        """Get block by index"""
+        conn = sqlite3.connect(str(self.db_path))
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM blocks WHERE idx = ?", (index,))
+        row = cursor.fetchone()
+        conn.close()
+
+        if row:
+            block = Block(
+                index=row["idx"],
+                chain_type=ChainType(row["chain_type"]),
+                timestamp=row["timestamp"],
+                data=BlockData.from_dict(json.loads(row["data"])),
+                previous_hash=row["previous_hash"],
+                nonce=row["nonce"],
+                node_id=row["node_id"],
+            )
+            # Restore stored hash (important for genesis block)
+            block._hash = row["hash"]
+            return block
+        return None
+
+    def get_latest_block(self) -> Optional[Block]:
+        """Get the most recent block"""
+        height = self.get_height()
+        if height > 0:
+            return self.get_block(height - 1)
+        return None
+
+    def get_genesis_block(self) -> Optional[Block]:
+        """Get the genesis block (Block 0)"""
+        return self.get_block(0)
+
+    def get_fork_block(self) -> Optional[Block]:
+        """Get the fork block (Block 1)"""
+        return self.get_block(1)
+
+    def mine_block(self, data: BlockData, difficulty: int = 2, use_x25x: bool = True) -> Block:
+        """
+        Mine a new block using X25X proof system.
+
+        Args:
+            data: Block data to include
+            difficulty: Number of leading zero bytes required (default: 2)
+            use_x25x: Use X25X multi-algorithm proof (default: True)
+
+        Returns:
+            Mined block with proof
+        """
+        latest = self.get_latest_block()
+        if not latest:
+            raise ValueError("Chain not initialized")
+
+        timestamp = datetime.utcnow().isoformat() + "Z"
+
+        # Prepare block data for hashing
+        block_content = json.dumps({
+            "index": latest.index + 1,
+            "chain_type": self.chain_type.value,
+            "timestamp": timestamp,
+            "data": data.to_dict(),
+            "previous_hash": latest.hash,
+        }, sort_keys=True).encode()
+
+        # Use X25X proof if available and requested
+        if use_x25x and X25X_AVAILABLE:
+            engine = X25XProofEngine(self.chain_type.value)
+            proof = engine.generate_proof(block_content, difficulty=difficulty)
+
+            # Store X25X proof in block data
+            data.x25x_proof = proof.to_dict()
+
+            new_block = Block(
+                index=latest.index + 1,
+                chain_type=self.chain_type,
+                timestamp=timestamp,
+                data=data,
+                previous_hash=latest.hash,
+                nonce=proof.nonce,
+                node_id="local",
+            )
+        else:
+            # Fallback to simple SHA256 proof of work
+            new_block = Block(
+                index=latest.index + 1,
+                chain_type=self.chain_type,
+                timestamp=timestamp,
+                data=data,
+                previous_hash=latest.hash,
+                nonce=0,
+                node_id="local",
+            )
+
+            target = "0" * difficulty
+            while not new_block.hash.startswith(target):
+                new_block.nonce += 1
+                new_block._hash = None
+
+        self._store_block(new_block)
+        return new_block
+
+    def verify_block(self, block: Block) -> Tuple[bool, str]:
+        """
+        Verify a block's proof.
+
+        Returns:
+            (is_valid, message)
+        """
+        if not X25X_AVAILABLE or not block.data.x25x_proof:
+            # Simple SHA256 verification
+            target = "00"  # Default difficulty
+            if block.hash.startswith(target):
+                return True, "SHA256 proof valid"
+            return False, "SHA256 proof invalid"
+
+        # X25X verification
+        engine = X25XProofEngine(self.chain_type.value)
+        proof = X25XProof.from_dict(block.data.x25x_proof)
+
+        # Reconstruct block content
+        block_content = json.dumps({
+            "index": block.index,
+            "chain_type": block.chain_type.value,
+            "timestamp": block.timestamp,
+            "data": {k: v for k, v in block.data.to_dict().items() if k != "x25x_proof"},
+            "previous_hash": block.previous_hash,
+        }, sort_keys=True).encode()
+
+        if engine.verify_proof(block_content, proof):
+            algo_chain = " -> ".join(proof.algorithm_chain)
+            return True, f"X25X proof valid ({algo_chain})"
+        return False, "X25X proof invalid"
+
+    def get_total_stake(self) -> float:
+        """Get total stake value of all blocks"""
+        conn = sqlite3.connect(str(self.db_path))
+        cursor = conn.cursor()
+        cursor.execute("SELECT SUM(stake_value) FROM blocks")
+        result = cursor.fetchone()[0]
+        conn.close()
+        return result or 0.0
+
+    def get_recent_blocks(self, count: int = 5) -> List[Block]:
+        """Get the most recent N blocks"""
+        conn = sqlite3.connect(str(self.db_path))
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM blocks ORDER BY idx DESC LIMIT ?", (count,))
+        rows = cursor.fetchall()
+        conn.close()
+
+        blocks = []
+        for row in rows:
+            block = Block(
+                index=row["idx"],
+                chain_type=ChainType(row["chain_type"]),
+                timestamp=row["timestamp"],
+                data=BlockData.from_dict(json.loads(row["data"])),
+                previous_hash=row["previous_hash"],
+                nonce=row["nonce"],
+                node_id=row["node_id"],
+            )
+            block._hash = row["hash"]
+            blocks.append(block)
+        return blocks
+
+    def get_stats(self) -> Dict[str, Any]:
+        """Get chain statistics"""
+        genesis = self.get_genesis_block()
+        fork = self.get_fork_block()
+        latest = self.get_latest_block()
+
+        return {
+            "chain_type": self.chain_type.value,
+            "height": self.get_height(),
+            "genesis_hash": GENESIS_HASH,
+            "fork_hash": fork.hash if fork else None,
+            "latest_hash": latest.hash if latest else None,
+            "total_stake": self.get_total_stake(),
+            "db_path": str(self.db_path),
+        }
+
+
+class MultiChainManager:
+    """
+    Manages all 7 chains with their shared genesis.
+
+    Provides:
+    - Unified interface to all chains
+    - Cross-chain queries
+    - Aggregate statistics
+    - Shared genesis verification
+    """
+
+    def __init__(self, genesis_home: str = None, encryption_key: bytes = None):
+        self.genesis_home = Path(genesis_home or os.path.expanduser("~/.genesis"))
+        self.encryption_key = encryption_key or os.urandom(32)
+
+        # Initialize all 7 chains
+        self.chains: Dict[ChainType, Chain] = {}
+        for chain_type in ChainType:
+            self.chains[chain_type] = Chain(
+                chain_type=chain_type,
+                genesis_home=str(self.genesis_home),
+                encryption_key=self.encryption_key,
+            )
+
+        print(f"Initialized 7 chains from shared genesis: {GENESIS_HASH[:16]}...")
+
+    def get_chain(self, chain_type: ChainType) -> Chain:
+        """Get a specific chain"""
+        return self.chains[chain_type]
+
+    def verify_shared_genesis(self) -> bool:
+        """Verify all chains share the same genesis block"""
+        genesis_hashes = set()
+
+        for chain_type, chain in self.chains.items():
+            genesis = chain.get_genesis_block()
+            if genesis:
+                genesis_hashes.add(genesis.hash)
+
+        # All should have the same genesis hash
+        return len(genesis_hashes) == 1 and GENESIS_HASH in genesis_hashes
+
+    def get_total_height(self) -> int:
+        """Get combined height of all chains"""
+        return sum(chain.get_height() for chain in self.chains.values())
+
+    def get_total_stake(self) -> float:
+        """Get combined stake value across all chains"""
+        return sum(chain.get_total_stake() for chain in self.chains.values())
+
+    def mine_block(self, chain_type: ChainType, data: BlockData) -> Block:
+        """Mine a block on a specific chain"""
+        chain = self.chains.get(chain_type)
+        if not chain:
+            raise ValueError(f"Unknown chain type: {chain_type}")
+        return chain.mine_block(data)
+
+    def get_stats(self) -> Dict[str, Any]:
+        """Get statistics for all chains"""
+        chain_stats = {
+            chain_type.value: chain.get_stats()
+            for chain_type, chain in self.chains.items()
+        }
+
+        return {
+            "genesis_hash": GENESIS_HASH,
+            "genesis_verified": self.verify_shared_genesis(),
+            "total_chains": len(self.chains),
+            "total_height": self.get_total_height(),
+            "total_stake": self.get_total_stake(),
+            "chains": chain_stats,
+        }
+
+    def get_chain_by_component(self, component: ComponentType) -> Chain:
+        """Get chain by hardware component type"""
+        chain_type = ChainType(component.value)
+        return self.chains[chain_type]
