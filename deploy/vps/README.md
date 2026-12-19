@@ -112,7 +112,19 @@ Stripe (optional): webhook events `checkout.session.completed` **and** `invoice.
 Each genesis chain is secured by one WATTx algorithm: CPU←RandomX, GPU←kHeavyHash, MEMORY←Ethash,
 STORAGE←Equihash, NETWORK←X11, INPUT←SHA256d, OUTPUT←Scrypt. Settings: `/etc/ghostboy/genesis.env`.
 
-Stratum integration (the WATTx daemon side, step 2), all on localhost `:8000`:
+**WATTx daemon side:** run `wattxd` (branch `genesis-aux-merged-mining` or later) with
+
+```ini
+genesisaux=127.0.0.1:8000
+genesisauxsecret=<GENESIS_AUX_SECRET from /etc/ghostboy/genesis.env>
+```
+
+The built-in multi-algo merged stratum then adds the commitment to every WATTx coinbase and
+forwards each accepted share that meets the matching chain's target. `-genesisaux` only accepts
+localhost (the secret travels over plain HTTP), and if the genesis API is down the stratum simply
+mines WATTx without the commitment.
+
+What the daemon does, for reference (all on localhost `:8000`):
 
 1. `GET /auxpow/work` → `commitment` (hex). Put it **once** in the coinbase of every WATTx job
    (scriptSig or an OP_RETURN output). It's `"GNSS"` + the merkle root of the 7 chains' templates.
