@@ -1,0 +1,23 @@
+[Unit]
+Description=GH0ST_B0Y genesis API (7 chains + EV-LLM oracle)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@REPO_DIR@
+Environment=PYTHONPATH=@REPO_DIR@
+Environment=GENESIS_HOME=@DATA_DIR@/genesis
+# The genesis API has unauthenticated write endpoints (mine, nuchain transfer, …):
+# it must stay on localhost. The Next API reads it via GENESIS_API_URL.
+Environment=API_HOST=127.0.0.1
+Environment=API_PORT=8000
+ExecStart=@DATA_DIR@/venv/bin/python -m genesis.api.unified_api
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

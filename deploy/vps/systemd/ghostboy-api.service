@@ -1,0 +1,18 @@
+[Unit]
+Description=GH0ST_B0Y Next.js API (auth, chat, nodes, payments)
+After=network-online.target postgresql.service ghostboy-genesis.service
+Wants=network-online.target postgresql.service
+
+[Service]
+User=@USER@
+WorkingDirectory=@WEBAPP_DIR@
+EnvironmentFile=@ENV_DIR@/api.env
+ExecStart=/usr/bin/node @WEBAPP_DIR@/node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

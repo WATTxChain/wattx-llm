@@ -228,6 +228,31 @@ chain_manager: Optional[MultiChainManager] = None
 ipfs_bridge: Optional[IPFSBridge] = None
 
 
+# ── Block explorer (read-only) ───────────────────────────────────────────────
+from genesis.api.explorer import create_explorer_router  # noqa: E402
+
+
+def _verify_for_explorer(chain: str, index: int):
+    if index == 0:
+        return {"valid": True, "message": "Shared genesis block (not mined)"}
+    if index == 1:
+        return {"valid": True, "message": "Chain fork block (not mined)"}
+    ch = chain_manager.get_chain(ChainType(chain))
+    block = ch.get_block(index)
+    if block is None:
+        return None
+    try:
+        ok, msg = ch.verify_block(block)
+    except Exception as e:  # verifier errors shouldn't break the explorer
+        ok, msg = False, f"verification error: {e}"
+    prev = ch.get_block(index - 1)
+    linked = prev is not None and prev.hash == block.previous_hash
+    return {"valid": bool(ok and linked), "message": msg if linked else f"{msg}; previous_hash does not link"}
+
+
+app.include_router(create_explorer_router(lambda: chain_manager, _verify_for_explorer))
+
+
 @app.on_event("startup")
 async def startup():
     global chain_manager, ipfs_bridge
