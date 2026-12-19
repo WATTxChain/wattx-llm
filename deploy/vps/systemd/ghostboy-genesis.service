@@ -12,6 +12,7 @@ Environment=GENESIS_HOME=@DATA_DIR@/genesis
 # it must stay on localhost. The Next API reads it via GENESIS_API_URL.
 Environment=API_HOST=127.0.0.1
 Environment=API_PORT=8000
+EnvironmentFile=-@ENV_DIR@/genesis.env
 ExecStart=@DATA_DIR@/venv/bin/python -m genesis.api.unified_api
 Restart=always
 RestartSec=5

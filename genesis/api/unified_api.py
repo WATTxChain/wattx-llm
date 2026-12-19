@@ -35,7 +35,7 @@ from dataclasses import dataclass, asdict
 
 # FastAPI
 try:
-    from fastapi import FastAPI, HTTPException, BackgroundTasks
+    from fastapi import FastAPI, HTTPException, BackgroundTasks, Request
     from fastapi.middleware.cors import CORSMiddleware
     from fastapi.responses import JSONResponse, StreamingResponse, FileResponse, HTMLResponse
     from fastapi.staticfiles import StaticFiles
@@ -228,6 +228,63 @@ chain_manager: Optional[MultiChainManager] = None
 ipfs_bridge: Optional[IPFSBridge] = None
 
 
+# ── Merged mining with WATTx ─────────────────────────────────────────────────
+from genesis.chains.auxpow import ProofError, from_env as auxpow_from_env  # noqa: E402
+
+aux_manager = None
+
+
+def _require_aux():
+    if aux_manager is None or aux_manager.mode == "off":
+        raise HTTPException(status_code=503, detail="Merged mining is disabled (GENESIS_MERGE_MINING=off)")
+    return aux_manager
+
+
+@app.get("/auxpow/work")
+async def auxpow_work():
+    """Templates for all 7 chains + the commitment the WATTx coinbase must carry (b"GNSS" + root)."""
+    return _require_aux().get_work()
+
+
+@app.post("/auxpow/submit")
+async def auxpow_submit(request: Request):
+    """
+    Submit merged-mining proofs. Body: one proof or {"proofs": [...]}.
+    Without X-Aux-Secret, only independently verifiable proofs are accepted
+    (native sha256d/scrypt PoW, or a WATTx block confirmed by our node).
+    """
+    mgr = _require_aux()
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="invalid JSON")
+    proofs = body.get("proofs") if isinstance(body, dict) and "proofs" in body else [body]
+    if not isinstance(proofs, list) or not proofs or len(proofs) > 7:
+        raise HTTPException(status_code=400, detail="1-7 proofs per request")
+    attested = mgr.check_secret(request.headers.get("x-aux-secret"))
+    results = []
+    for p in proofs:
+        try:
+            results.append(mgr.submit(p, attested_ok=attested))
+        except (ProofError, ValueError) as e:
+            results.append({"accepted": False, "chain": (p or {}).get("chain"), "reason": str(e)})
+    return {"results": results}
+
+
+@app.get("/auxpow/status")
+async def auxpow_status():
+    return _require_aux().status()
+
+
+def _aux_info(chain: str):
+    if aux_manager is None or aux_manager.mode == "off":
+        return None
+    from genesis.chains.auxpow import CHAIN_ALGO
+    t = aux_manager.target(chain)
+    return {"mode": aux_manager.mode, "algo": CHAIN_ALGO[chain], "target": format(t, "064x"),
+            "difficulty": aux_manager.difficulty(t), "mempool": aux_manager.mempool_size(chain)}
+
+
 # ── Block explorer (read-only) ───────────────────────────────────────────────
 from genesis.api.explorer import create_explorer_router  # noqa: E402
 
@@ -250,12 +307,12 @@ def _verify_for_explorer(chain: str, index: int):
     return {"valid": bool(ok and linked), "message": msg if linked else f"{msg}; previous_hash does not link"}
 
 
-app.include_router(create_explorer_router(lambda: chain_manager, _verify_for_explorer))
+app.include_router(create_explorer_router(lambda: chain_manager, _verify_for_explorer, _aux_info))
 
 
 @app.on_event("startup")
 async def startup():
-    global chain_manager, ipfs_bridge
+    global chain_manager, ipfs_bridge, aux_manager
     print(f"""
 ╔═══════════════════════════════════════════════════════════════════════════╗
 ║                    ViRtUaL_B0Y Genesis API                                ║
@@ -267,6 +324,17 @@ async def startup():
 ╚═══════════════════════════════════════════════════════════════════════════╝
     """)
     chain_manager = MultiChainManager(genesis_home=GENESIS_HOME)
+
+    # Merged mining with WATTx (genesis/chains/auxpow.py)
+    aux_manager = auxpow_from_env(chain_manager, GENESIS_HOME)
+    if aux_manager.mode != "off":
+        for ct in ChainType:
+            ch = chain_manager.get_chain(ct)
+            ch.aux_verifier = aux_manager.verify_stored
+            ch.aux_enqueue = aux_manager.enqueue
+            ch.merge_mining_enforced = aux_manager.mode == "enforce"
+    print(f"Merged mining: {aux_manager.mode} (WATTx RPC: {'yes' if aux_manager.rpc else 'no'})")
+
     ipfs_bridge = IPFSBridge(genesis_home=GENESIS_HOME, auto_mine=True, difficulty=1)
     print(f"IPFS Available: {ipfs_bridge.ipfs_available}")
     print(f"API running on http://{API_HOST}:{API_PORT}")

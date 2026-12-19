@@ -140,6 +140,31 @@ else
   log "Keeping existing $ENV_FILE"
 fi
 
+# ── merged-mining config for the genesis chains ─────────────────────────────
+GENESIS_ENV="$ENV_DIR/genesis.env"
+if [[ ! -f "$GENESIS_ENV" ]]; then
+  umask 077
+  cat > "$GENESIS_ENV" <<GENV
+# Genesis chains merged-mined with WATTx (genesis/chains/auxpow.py).
+# on      = merge-mined blocks accepted alongside self-mined ones
+# enforce = blocks ONLY come from WATTx work (self-mining queues data instead)
+# off     = disabled
+GENESIS_MERGE_MINING=on
+# Shared with the WATTx stratum: lets it submit pool-validated shares ("attested" mode)
+GENESIS_AUX_SECRET=$(openssl rand -hex 32)
+# Optional: a WATTx node on this box. Enables "wattx-chain" verification
+# (confirmed WATTx blocks of any algo, incl. merge-mined ones, need no trust in the pool).
+GENESIS_WATTX_RPC_URL=
+GENESIS_WATTX_RPC_USER=
+GENESIS_WATTX_RPC_PASSWORD=
+GENESIS_AUX_MIN_CONF=1
+GENESIS_AUX_BLOCK_SECONDS=60
+GENV
+  umask 022
+  chown root:"$SVC_USER" "$GENESIS_ENV"
+  chmod 640 "$GENESIS_ENV"
+fi
+
 # ── python genesis API ──────────────────────────────────────────────────────
 log "Setting up Python venv for the genesis chains"
 as_svc python3 -m venv "$DATA_DIR/venv"

@@ -30,6 +30,7 @@ Older data has higher staking value.
 
 import hashlib
 import json
+import threading
 import os
 import sqlite3
 import struct
@@ -227,6 +228,7 @@ class BlockData:
     size_bytes: int = 0
     encrypted: bool = True
     x25x_proof: Optional[Dict[str, Any]] = None  # X25X proof data
+    auxpow: Optional[Dict[str, Any]] = None      # merged-mining proof from a WATTx parent (chains/auxpow.py)
 
     def __post_init__(self):
         if not self.data_hash:
@@ -244,6 +246,8 @@ class BlockData:
         }
         if self.x25x_proof:
             result["x25x_proof"] = self.x25x_proof
+        if self.auxpow:
+            result["auxpow"] = self.auxpow
         return result
 
     @classmethod
@@ -255,6 +259,7 @@ class BlockData:
             size_bytes=data.get("size_bytes", 0),
             encrypted=data.get("encrypted", True),
             x25x_proof=data.get("x25x_proof"),
+            auxpow=data.get("auxpow"),
         )
 
 
@@ -320,6 +325,33 @@ class Block:
         }
 
 
+@dataclass
+class PendingBlock:
+    """
+    Returned by Chain.mine_block in enforced merged-mining mode: the data is queued
+    and will be included in the next block merge-mined with WATTx.
+    """
+    chain_type: ChainType
+    data: BlockData
+    previous_hash: str
+    tx_id: str
+    index: int = -1
+    nonce: int = 0
+    node_id: str = "queued"
+    stake_value: float = 0.0
+    pending: bool = True
+    timestamp: str = field(default_factory=lambda: datetime.utcnow().isoformat() + "Z")
+
+    @property
+    def hash(self) -> str:
+        return f"pending:{self.tx_id}"
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"pending": True, "tx_id": self.tx_id, "chain_type": self.chain_type.value,
+                "queued_at": self.timestamp, "data": self.data.to_dict(),
+                "message": "Queued for the next block merge-mined with WATTx"}
+
+
 class Chain:
     """
     A single blockchain for one of the 7 hardware functions.
@@ -342,6 +374,12 @@ class Chain:
 
         # Encryption
         self.encryption_key = encryption_key or os.urandom(32)
+
+        # Merged mining hooks (set by AuxPowManager / the API at startup)
+        self.aux_enqueue = None      # callable(chain, data_dict) -> tx_id, used in "enforce" mode
+        self.aux_verifier = None     # callable(block) -> (ok, message)
+        self.merge_mining_enforced = False
+        self._append_lock = threading.Lock()
 
         # Initialize database
         self._init_db()
@@ -567,6 +605,12 @@ class Chain:
         if not latest:
             raise ValueError("Chain not initialized")
 
+        # Enforced merged mining: blocks only come from WATTx work. Queue the data
+        # for the next merge-mined block instead of self-mining one.
+        if self.merge_mining_enforced and self.aux_enqueue:
+            tx_id = self.aux_enqueue(self.chain_type.value, data.to_dict())
+            return PendingBlock(chain_type=self.chain_type, data=data, previous_hash=latest.hash, tx_id=tx_id)
+
         timestamp = datetime.utcnow().isoformat() + "Z"
 
         # Prepare block data for hashing
@@ -615,6 +659,17 @@ class Chain:
         self._store_block(new_block)
         return new_block
 
+    def append_block(self, block: Block, expected_previous: str) -> Block:
+        """Append an externally produced (merge-mined) block if it still extends the tip."""
+        with self._append_lock:
+            latest = self.get_latest_block()
+            if latest is None or latest.hash != expected_previous or block.previous_hash != latest.hash:
+                raise ValueError("stale: chain tip moved")
+            if block.index != latest.index + 1:
+                raise ValueError("bad block index")
+            self._store_block(block)
+        return block
+
     def verify_block(self, block: Block) -> Tuple[bool, str]:
         """
         Verify a block's proof.
@@ -622,6 +677,11 @@ class Chain:
         Returns:
             (is_valid, message)
         """
+        if block.data.auxpow:
+            if self.aux_verifier is None:
+                return False, "merge-mined block, but merged mining is not enabled on this node"
+            return self.aux_verifier(block)
+
         if not X25X_AVAILABLE or not block.data.x25x_proof:
             # Simple SHA256 verification
             target = "00"  # Default difficulty

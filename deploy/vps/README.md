@@ -107,6 +107,31 @@ node gh0st-vault.mjs --origin https://ghostboy.wattxchange.app     # prints an a
 
 Stripe (optional): webhook events `checkout.session.completed` **and** `invoice.paid` (renewals grant each month).
 
+## Merged mining the 7 chains with WATTx
+
+Each genesis chain is secured by one WATTx algorithm: CPU←RandomX, GPU←kHeavyHash, MEMORY←Ethash,
+STORAGE←Equihash, NETWORK←X11, INPUT←SHA256d, OUTPUT←Scrypt. Settings: `/etc/ghostboy/genesis.env`.
+
+Stratum integration (the WATTx daemon side, step 2), all on localhost `:8000`:
+
+1. `GET /auxpow/work` → `commitment` (hex). Put it **once** in the coinbase of every WATTx job
+   (scriptSig or an OP_RETURN output). It's `"GNSS"` + the merkle root of the 7 chains' templates.
+   Re-fetch when it changes (new genesis tip, queued records, or every ~30 s).
+2. For each share whose algorithm matches a chain and meets that chain's `target`, `POST /auxpow/submit`:
+   ```json
+   {"chain":"input","work_hash":"<from work>","aux_branch":["…","…","…"],
+    "header":"<full WATTx header hex>","coinbase":"<coinbase tx hex>",
+    "coinbase_branch":["<sibling hashes, internal order>"],"pow_hash":"<share PoW hash, internal order>"}
+   ```
+   Send `X-Aux-Secret: $GENESIS_AUX_SECRET` for shares only the stratum can verify (RandomX, kHeavyHash,
+   Ethash, Equihash, X11, or any WATTx header that is itself merge-mined). Solo SHA256d/Scrypt headers are
+   checked natively and need no secret; confirmed WATTx blocks are checked against the node when
+   `GENESIS_WATTX_RPC_URL` is set.
+3. Each block records how its work was proven (`native`, `wattx-chain`, `attested`); the explorer shows it.
+   A WATTx header can secure at most one genesis block.
+
+`GET /auxpow/status` shows targets, queued records and merge-mined counts per chain.
+
 ## Operations
 
 ```bash

@@ -56,7 +56,8 @@ def _parse_ts(ts: str) -> Optional[datetime]:
         return None
 
 
-def create_explorer_router(get_manager: Callable[[], Any], verify: Callable[[str, int], Optional[Dict]]) -> APIRouter:
+def create_explorer_router(get_manager: Callable[[], Any], verify: Callable[[str, int], Optional[Dict]],
+                           aux_info: Optional[Callable[[str], Optional[Dict]]] = None) -> APIRouter:
     """
     get_manager: returns the live MultiChainManager (it's created at API startup).
     verify(chain, index): returns {"valid": bool, "message": str} using the chain's own verifier.
@@ -78,6 +79,8 @@ def create_explorer_router(get_manager: Callable[[], Any], verify: Callable[[str
     def _summary(row: sqlite3.Row) -> Dict[str, Any]:
         data = json.loads(row["data"])
         proof = data.get("x25x_proof") or {}
+        aux = data.get("auxpow") or None
+        txs = (data.get("payload") or {}).get("transactions") if data.get("action") == "merge_mined" else None
         return {
             "index": row["idx"],
             "hash": row["hash"],
@@ -88,7 +91,13 @@ def create_explorer_router(get_manager: Callable[[], Any], verify: Callable[[str
             "node_id": row["node_id"],
             "nonce": row["nonce"],
             "stake_value": row["stake_value"],
-            "algorithms": proof.get("algorithm_chain") or [],
+            "algorithms": proof.get("algorithm_chain") or ([aux["algo"]] if aux else []),
+            "tx_count": len(txs) if isinstance(txs, list) else None,
+            "merge_mined": {
+                "algo": aux.get("algo"),
+                "mode": aux.get("mode"),
+                "parent_block_hash": aux.get("parent_block_hash"),
+            } if aux else None,
         }
 
     @router.get("/chains")
@@ -130,9 +139,17 @@ def create_explorer_router(get_manager: Callable[[], Any], verify: Callable[[str
         cutoff = datetime.now(timezone.utc) - timedelta(days=days)
         per_day: Counter = Counter()
 
+        merged: Counter = Counter()
         for r in rows[2:]:  # skip shared genesis + fork
             data = json.loads(r["data"])
-            actions[data.get("action") or "unknown"] += 1
+            if data.get("auxpow"):
+                merged[data["auxpow"].get("mode") or "unknown"] += 1
+            inner = (data.get("payload") or {}).get("transactions") if data.get("action") == "merge_mined" else None
+            if isinstance(inner, list):
+                for tx in inner:
+                    actions[(tx or {}).get("action") or "unknown"] += 1
+            else:
+                actions[data.get("action") or "unknown"] += 1
             nodes[r["node_id"] or "unknown"] += 1
             total_size += int(data.get("size_bytes") or 0)
             for algo in (data.get("x25x_proof") or {}).get("algorithm_chain") or []:
@@ -168,6 +185,9 @@ def create_explorer_router(get_manager: Callable[[], Any], verify: Callable[[str
             "avg_block_interval_s": (sum(intervals) / len(intervals)) if intervals else None,
             "last_block_at": rows[-1]["timestamp"],
             "blocks_per_day": series,
+            "merge_mined_blocks": sum(merged.values()),
+            "merge_mined_by_mode": dict(merged),
+            "auxpow": aux_info(chain.lower()) if aux_info else None,
         }
 
     @router.get("/{chain}/blocks")
@@ -212,6 +232,7 @@ def create_explorer_router(get_manager: Callable[[], Any], verify: Callable[[str
             "encrypted": data.get("encrypted"),
             "payload": _redact(data.get("payload")),
             "x25x_proof": _redact(data.get("x25x_proof")),
+            "auxpow": data.get("auxpow"),
             "verification": verify(chain.lower(), row["idx"]),
         }
 
