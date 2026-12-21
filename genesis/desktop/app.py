@@ -518,6 +518,280 @@ class WalletsTab(QtWidgets.QWidget):
         self.evm_t.resizeColumnsToContents()
 
 
+class ShareTab(QtWidgets.QWidget):
+    """Choose which hardware to share with the EV-LLM network, see what it earns, run the agent."""
+    MARKET_POLL_S = 60
+
+    def __init__(self, cfg: B.Config, agent: B.AgentProcess):
+        super().__init__()
+        self.cfg = cfg
+        self.agent = agent
+        self.tasks: List[Task] = []
+        self.hw: Dict[str, Any] = {}
+        self.market: Optional[Dict[str, Any]] = None
+        self.market_err = ""
+        self.ollama_up = False
+        self.rows: Dict[str, Dict[str, Any]] = {}
+
+        outer = QtWidgets.QVBoxLayout(self)
+        scroll = QtWidgets.QScrollArea(); scroll.setWidgetResizable(True)
+        inner = QtWidgets.QWidget(); scroll.setWidget(inner)
+        lay = QtWidgets.QVBoxLayout(inner)
+        outer.addWidget(scroll)
+
+        hwbox = QtWidgets.QGroupBox("Your hardware")
+        h = QtWidgets.QVBoxLayout(hwbox)
+        self.hw_label = QtWidgets.QLabel("Detecting…"); self.hw_label.setWordWrap(True)
+        self.ollama_label = QtWidgets.QLabel("—"); self.ollama_label.setOpenExternalLinks(True)
+        redetect = QtWidgets.QPushButton("Detect again"); redetect.clicked.connect(self.detect)
+        h.addWidget(self.hw_label); h.addWidget(self.ollama_label); h.addWidget(redetect, 0, Qt.AlignLeft)
+        lay.addWidget(hwbox)
+
+        abox = QtWidgets.QGroupBox("What to share with the network")
+        g = QtWidgets.QGridLayout(abox)
+        for col, head in enumerate(["Share", "Component → chain", "Amount", "", "You have", "Network", "Est. / day"]):
+            lab = QtWidgets.QLabel(head); lab.setObjectName("muted"); g.addWidget(lab, 0, col)
+        for r, c in enumerate(B.COMPONENTS, start=1):
+            on = QtWidgets.QCheckBox()
+            name = QtWidgets.QLabel(f"<b>{c['label']}</b> → {c['chain']} chain"); name.setToolTip(c["desc"])
+            slider = QtWidgets.QSlider(Qt.Horizontal); slider.setMinimumWidth(220)
+            spin = QtWidgets.QSpinBox(); spin.setSuffix(f" {c['unit']}"); spin.setMinimumWidth(110)
+            have = QtWidgets.QLabel("—"); have.setObjectName("muted")
+            net = QtWidgets.QLabel("—"); net.setObjectName("muted")
+            usd = QtWidgets.QLabel("—")
+            slider.valueChanged.connect(spin.setValue)
+            spin.valueChanged.connect(slider.setValue)
+            spin.valueChanged.connect(lambda _v, cid=c["id"]: self.changed(cid))
+            on.toggled.connect(lambda _v, cid=c["id"]: self.changed(cid))
+            for col, w in enumerate((on, name, slider, spin, have, net, usd)):
+                g.addWidget(w, r, col)
+            self.rows[c["id"]] = {"on": on, "slider": slider, "spin": spin, "have": have, "net": net, "usd": usd}
+        g.setColumnStretch(2, 1)
+        r = len(B.COMPONENTS) + 1
+        self.upload = QtWidgets.QSpinBox(); self.upload.setRange(0, 100000); self.upload.setSuffix(" Mbps")
+        self.upload.setToolTip("Your internet upload speed (run a speed test). Upload can't be detected reliably.")
+        self.upload.valueChanged.connect(self.upload_changed)
+        g.addWidget(QtWidgets.QLabel("Your upload speed"), r, 1); g.addWidget(self.upload, r, 3)
+        suggest = QtWidgets.QPushButton("Suggested amounts"); suggest.clicked.connect(self.apply_suggested)
+        suggest.setToolTip("Everything except 2 CPU threads and 4 GB RAM; keeps your disk at least 10% free")
+        g.addWidget(suggest, r, 5, 1, 2)
+        note = QtWidgets.QLabel("INPUT and OUTPUT have no amount to share: they record the requests your node takes in "
+                                "and the results it delivers, so they fill up as you serve jobs.")
+        note.setObjectName("muted"); note.setWordWrap(True)
+        g.addWidget(note, r + 1, 0, 1, 7)
+        lay.addWidget(abox)
+
+        ebox = QtWidgets.QGroupBox("Earnings estimate")
+        e = QtWidgets.QFormLayout(ebox)
+        self.hours = QtWidgets.QSpinBox(); self.hours.setRange(1, 24); self.hours.setSuffix(" h/day")
+        self.kwh = QtWidgets.QDoubleSpinBox(); self.kwh.setRange(0, 5); self.kwh.setDecimals(3); self.kwh.setPrefix("$"); self.kwh.setSuffix(" /kWh")
+        self.hours.valueChanged.connect(lambda _: self.changed(None))
+        self.kwh.valueChanged.connect(lambda _: self.changed(None))
+        self.estimate = QtWidgets.QLabel("—"); self.estimate.setWordWrap(True)
+        self.market_label = QtWidgets.QLabel("—"); self.market_label.setObjectName("muted"); self.market_label.setWordWrap(True)
+        e.addRow("Online", self.hours); e.addRow("Electricity", self.kwh)
+        e.addRow("You'd earn", self.estimate); e.addRow("Network", self.market_label)
+        lay.addWidget(ebox)
+
+        cbox = QtWidgets.QGroupBox("Connect to the network")
+        f = QtWidgets.QFormLayout(cbox)
+        self.oracle = QtWidgets.QLineEdit()
+        self.token = QtWidgets.QLineEdit(); self.token.setEchoMode(QtWidgets.QLineEdit.Password)
+        self.token.setPlaceholderText("paste the agent token for your node")
+        get = QtWidgets.QPushButton("Get agent token"); get.clicked.connect(self.open_contribute)
+        get.setToolTip("Opens the provider page in your browser: sign in with your wallet there, and it issues "
+                       "this node's token (payouts go to that wallet)")
+        trow = QtWidgets.QHBoxLayout(); trow.addWidget(self.token, 1); trow.addWidget(get)
+        self.auto_pull = QtWidgets.QCheckBox("Download the models recommended for my allocation (several GB each, "
+                                             "stored by Ollama, not counted in the Storage share)")
+        f.addRow("Oracle API", self.oracle); f.addRow("Agent token", trow); f.addRow("Models", self.auto_pull)
+        lay.addWidget(cbox)
+
+        btns = QtWidgets.QHBoxLayout()
+        self.save_btn = QtWidgets.QPushButton("Save"); self.save_btn.clicked.connect(self.save)
+        self.start_btn = QtWidgets.QPushButton("Start sharing"); self.start_btn.setObjectName("primary")
+        self.stop_btn = QtWidgets.QPushButton("Stop sharing"); self.stop_btn.setObjectName("danger")
+        self.start_btn.clicked.connect(self.start_sharing); self.stop_btn.clicked.connect(self.stop_sharing)
+        self.agent_status = QtWidgets.QLabel("—")
+        for w in (self.save_btn, self.start_btn, self.stop_btn):
+            btns.addWidget(w)
+        btns.addWidget(self.agent_status, 1)
+        outer.addLayout(btns)
+        self.agent_log = QtWidgets.QPlainTextEdit(); self.agent_log.setReadOnly(True); self.agent_log.setMaximumHeight(150)
+        self.agent_log.setFont(QtGui.QFont("monospace", 9)); self.agent_log.setMaximumBlockCount(2000)
+        outer.addWidget(self.agent_log)
+
+        self.loading = True
+        self.load()
+        self.loading = False
+        self.detect()
+        self.refresh_market()
+        self.timer = QtCore.QTimer(self); self.timer.timeout.connect(self.refresh_market)
+        self.timer.start(self.MARKET_POLL_S * 1000)
+        self.status_timer = QtCore.QTimer(self); self.status_timer.timeout.connect(self.update_status)
+        self.status_timer.start(1000)
+
+    def _run(self, fn, cb):
+        t = Task(fn, self)
+        t.done.connect(cb)
+        t.finished.connect(lambda: self.tasks.remove(t) if t in self.tasks else None)
+        self.tasks.append(t)
+        t.start()
+
+    # data
+    def load(self):
+        c = self.cfg
+        self.upload.setValue(c.upload_mbps); self.hours.setValue(c.share_hours); self.kwh.setValue(c.kwh_price)
+        self.oracle.setText(c.oracle_api); self.token.setText(c.agent_token); self.auto_pull.setChecked(c.auto_pull)
+        for cid, row in self.rows.items():
+            v = int(c.share.get(cid, 0))
+            row["on"].setChecked(v > 0)
+            row["spin"].setValue(v)
+
+    def allocation(self) -> Dict[str, int]:
+        return {cid: (row["spin"].value() if row["on"].isChecked() else 0) for cid, row in self.rows.items()}
+
+    def detect(self):
+        path = self.cfg.data_dir
+        self._run(lambda: (B.detect_hardware(path), B.ollama_running(self.cfg.ollama_url)), self._detected)
+
+    def _detected(self, res, err):
+        if err:
+            self.hw_label.setText(f"Hardware detection failed: {err}")
+            return
+        self.hw, self.ollama_up = res
+        hw = self.hw
+        gpus = ", ".join(f"{g['name']} ({g['vram_gb']} GB)" for g in hw["gpus"]) or "no GPU found (CPU-only inference)"
+        self.hw_label.setText(
+            f"<b>GPU</b> {gpus}<br><b>CPU</b> {hw['cpu_model']} · {hw['cpu_threads']} threads<br>"
+            f"<b>RAM</b> {fmt_num(hw['ram_gb'])} GB<br><b>Disk</b> {fmt_num(hw['storage_free_gb'])} GB free of "
+            f"{fmt_num(hw['storage_total_gb'])} GB at {hw['storage_path']}")
+        if self.ollama_up:
+            self.ollama_label.setText("<span style='color:#3ddc84'>● Ollama running</span> — models are served through it")
+        elif hw["ollama_installed"]:
+            self.ollama_label.setText("<span style='color:#e0b000'>● Ollama installed but not running</span> — the agent starts it")
+        else:
+            self.ollama_label.setText("<span style='color:#ff4d6d'>● Ollama not installed</span> — sharing needs it: "
+                                      "<a style='color:#00f5ff' href='https://ollama.com/download'>ollama.com/download</a>")
+        self.apply_limits()
+        if not self.cfg.share:                     # first run: start from the suggestion
+            self.apply_suggested()
+
+    def apply_limits(self):
+        maxes = B.component_max(self.hw, self._cfg_view())
+        for cid, row in self.rows.items():
+            m = int(maxes.get(cid) or 0)
+            for w in (row["slider"], row["spin"]):
+                w.blockSignals(True); w.setRange(0, m); w.blockSignals(False)
+            row["spin"].setValue(min(row["spin"].value(), m)); row["slider"].setValue(row["spin"].value())
+            unit = next(c["unit"] for c in B.COMPONENTS if c["id"] == cid)
+            row["have"].setText(f"of {m:,} {unit}" if m else ("enter upload speed" if cid == "bandwidth" else "none"))
+            row["on"].setEnabled(m > 0)
+        self.changed(None)
+
+    def _cfg_view(self) -> B.Config:
+        v = B.Config(); v.upload_mbps = self.upload.value()
+        return v
+
+    def apply_suggested(self):
+        if not self.hw:
+            return
+        for cid, v in B.suggested_share(self.hw, self._cfg_view()).items():
+            self.rows[cid]["spin"].setValue(int(v)); self.rows[cid]["on"].setChecked(v > 0)
+        self.changed(None)
+
+    def upload_changed(self, _):
+        if self.hw:
+            self.apply_limits()
+
+    def refresh_market(self):
+        url = self.oracle.text().strip() or self.cfg.oracle_api
+        self._run(lambda: B.fetch_market(url), self._market)
+
+    def _market(self, res, err):
+        if err or not isinstance(res, dict) or "components" not in res:
+            self.market = None
+            self.market_err = str(getattr(err, "reason", err) or res)
+        else:
+            self.market, self.market_err = res, ""
+        self.changed(None)
+
+    def changed(self, _cid):
+        if getattr(self, "loading", False):
+            return
+        alloc = self.allocation()
+        m = self.market
+        if not m:
+            for row in self.rows.values():
+                row["net"].setText("—"); row["usd"].setText("—")
+            self.estimate.setText("Unavailable until the oracle is reachable.")
+            self.market_label.setText(f"Can't reach {self.oracle.text().strip()}: {self.market_err or 'no data yet'}")
+            return
+        est = B.estimate_earnings(alloc, self.hours.value(), m, self.kwh.value())
+        comps = {c["id"]: c for c in m["components"]}
+        most = set(m.get("mostNeeded", [])[:2])
+        for e in est["components"]:
+            row, mc = self.rows[e["id"]], comps.get(e["id"], {})
+            cov = mc.get("coverage")
+            tag = " · <span style='color:#ff9f1c'>most needed</span>" if e["id"] in most else ""
+            row["net"].setText(f"{fmt_num(mc.get('online'))} online · {cov:.0%} covered{tag}" if cov is not None else "—")
+            row["usd"].setText(f"${e['usd_per_day']:.2f}" + (f" · {e['share_pct']:.0f}% of supply" if e["share_pct"] >= 0.5 else ""))
+        usd = lambda v: ("−$" if v < 0 else "$") + f"{abs(v):,.2f}"
+        power = f" − {usd(est['power_per_day'])} power" if est["power_per_day"] else ""
+        idle = " — no paid jobs on the network yet, so for now this only counts your power cost" \
+            if not m.get("poolUsdPerDay") else ""
+        self.estimate.setText(f"<b>{usd(est['net_per_day'])}/day</b> ({usd(est['gross_per_day'])} earned{power}) · "
+                              f"<b>{usd(est['net_per_month'])}/month</b>{idle}")
+        nodes = m.get("nodes", {})
+        self.market_label.setText(f"${m.get('poolUsdPerDay', 0):.2f}/day paid to providers · {nodes.get('online', 0)} of "
+                                  f"{nodes.get('total', 0)} nodes online · {m.get('jobs', {}).get('completed24h', 0):,} jobs in 24h. "
+                                  "Estimates move with demand.")
+
+    def save(self) -> bool:
+        c = self.cfg
+        c.share = self.allocation()
+        c.share_hours = self.hours.value(); c.kwh_price = self.kwh.value(); c.upload_mbps = self.upload.value()
+        c.oracle_api = self.oracle.text().strip().rstrip("/") or c.oracle_api
+        c.agent_token = self.token.text().strip()
+        c.auto_pull = self.auto_pull.isChecked()
+        c.save()
+        B.write_allocation_file(c)                 # a running agent picks this up on its next heartbeat
+        self.agent_status.setText("Saved" + (" — the agent applies it within a minute" if self.agent.running else ""))
+        return True
+
+    def open_contribute(self):
+        QtGui.QDesktopServices.openUrl(QtCore.QUrl(self.cfg.oracle_site.rstrip("/") + "/contribute"))
+
+    def start_sharing(self):
+        if not any(self.allocation().values()):
+            QtWidgets.QMessageBox.warning(self, "Start sharing", "Choose at least one component to share.")
+            return
+        self.save()
+        self.user_stopped = False
+        try:
+            self.agent.start(self.cfg)
+        except Exception as e:
+            QtWidgets.QMessageBox.warning(self, "Start sharing", str(e))
+        self.update_status()
+
+    def stop_sharing(self):
+        self.user_stopped = True
+        self.agent_status.setText("")
+        self.agent.stop()
+        self.update_status()
+
+    def update_status(self):
+        running = self.agent.running
+        self.start_btn.setEnabled(not running)
+        self.stop_btn.setEnabled(running)
+        if running:
+            self.agent_status.setText(f"<span style='color:#3ddc84'>● sharing</span> · up {int(time.time() - (self.agent.started_at or time.time()))}s")
+        elif self.agent.exit_code not in (None, 0) and not getattr(self, "user_stopped", False):
+            self.agent_status.setText(f"<span style='color:#ff4d6d'>● agent stopped (code {self.agent.exit_code})</span> — see the log below")
+        elif not self.agent_status.text().startswith("Saved"):
+            self.agent_status.setText("<span style='color:#8888a6'>● not sharing</span>")
+
+
 class SettingsTab(QtWidgets.QWidget):
     saved = Signal()
 
@@ -656,6 +930,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.resize(1180, 760)
         self.bridge = LogBridge()
         self.node = B.NodeProcess(on_line=self.bridge.line.emit)
+        self.agent_bridge = LogBridge()
+        self.agent = B.AgentProcess(on_line=self.agent_bridge.line.emit)
 
         central = QtWidgets.QWidget(); self.setCentralWidget(central)
         lay = QtWidgets.QVBoxLayout(central)
@@ -674,6 +950,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.tabs = QtWidgets.QTabWidget()
         self.overview = OverviewTab()
+        self.share = ShareTab(cfg, self.agent)
+        self.agent_bridge.line.connect(self.share.agent_log.appendPlainText)
         self.peers = PeersTab(cfg); self.peers.changed.connect(self.peers_changed)
         self.blocks = BlocksTab(lambda: B.NodeApi(self.cfg.api_url))
         self.mm = MergeMiningTab(cfg)
@@ -681,7 +959,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.settings = SettingsTab(cfg); self.settings.saved.connect(self.settings_saved)
         self.log = QtWidgets.QPlainTextEdit(); self.log.setReadOnly(True); self.log.setFont(QtGui.QFont("monospace", 9))
         self.log.setMaximumBlockCount(5000)
-        for w, name in ((self.overview, "Overview"), (self.peers, "Peers"), (self.blocks, "Blocks"),
+        for w, name in ((self.overview, "Overview"), (self.share, "Share hardware"), (self.peers, "Peers"), (self.blocks, "Blocks"),
                         (self.mm, "Merge mining"), (self.wallets, "Wallets"), (self.settings, "Settings"), (self.log, "Node log")):
             self.tabs.addTab(w, name)
         lay.addWidget(self.tabs)
@@ -765,6 +1043,15 @@ class MainWindow(QtWidgets.QMainWindow):
         self.mm.update_snapshot(snap)
 
     def closeEvent(self, ev):
+        if self.agent.running:
+            r = QtWidgets.QMessageBox.question(
+                self, "Quit", "Stop sharing your hardware before quitting?\n\nYes stops the agent. No keeps serving jobs in the background.",
+                QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No | QtWidgets.QMessageBox.Cancel)
+            if r == QtWidgets.QMessageBox.Cancel:
+                ev.ignore()
+                return
+            if r == QtWidgets.QMessageBox.Yes:
+                self.agent.stop()
         if self.node.running:
             r = QtWidgets.QMessageBox.question(
                 self, "Quit", "Stop the node before quitting?\n\nYes stops it. No leaves it running in the background.",
