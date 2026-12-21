@@ -158,7 +158,22 @@ GENESIS_WATTX_RPC_URL=
 GENESIS_WATTX_RPC_USER=
 GENESIS_WATTX_RPC_PASSWORD=
 GENESIS_AUX_MIN_CONF=1
+# Consensus parameter: every node on the network must use the same value
 GENESIS_AUX_BLOCK_SECONDS=60
+
+# Peer-to-peer sync between genesis nodes (genesis/network/chain_sync.py)
+# Listener that serves ONLY /p2p/* — point a tunnel hostname at it, never at :8000
+GENESIS_P2P_LISTEN=127.0.0.1:8010
+# This node's public P2P URL (e.g. https://genesis-p2p.example.com); empty = no announcements
+GENESIS_P2P_URL=
+# Other nodes' public P2P URLs, comma-separated
+GENESIS_PEERS=
+# Peers whose pool-attested blocks you accept (RandomX/kHeavyHash/Ethash/Equihash/X11 shares)
+GENESIS_TRUSTED_PEERS=
+# Optional shared key for a private node group (sent as X-P2P-Key)
+GENESIS_P2P_KEY=
+GENESIS_P2P_OPEN=0
+GENESIS_P2P_MAX_REORG=500
 GENV
   umask 022
   chown root:"$SVC_USER" "$GENESIS_ENV"

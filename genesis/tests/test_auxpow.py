@@ -112,11 +112,12 @@ bad = build_parent(w, "input", mine_to=A.POW_LIMIT); bad["coinbase_branch"] = [o
 expect_reject("coinbase not in header merkle root", lambda: mgr.submit(bad), "merkle root")
 bad = build_parent(w, "input", mine_to=A.POW_LIMIT); bad["aux_branch"] = [os.urandom(32).hex()] * 3
 expect_reject("forged aux branch", lambda: mgr.submit(bad), "commitment")
-mgr._set_target("input", 1 << 200)
+_orig_target = mgr.target
+mgr.target = lambda c: (1 << 200) if c == "input" else _orig_target(c)
 w = mgr.get_work()
 weak = build_parent(w, "input", mine_to=A.POW_LIMIT)  # meets old target, not the new one (almost surely)
 expect_reject("insufficient native work", lambda: mgr.submit(weak), "does not meet")
-mgr._set_target("input", A.POW_LIMIT)
+mgr.target = _orig_target
 
 # 4. non-native algos
 w = mgr.get_work()

@@ -379,7 +379,10 @@ class Chain:
         self.aux_enqueue = None      # callable(chain, data_dict) -> tx_id, used in "enforce" mode
         self.aux_verifier = None     # callable(block) -> (ok, message)
         self.merge_mining_enforced = False
-        self._append_lock = threading.Lock()
+        self._append_lock = threading.RLock()
+        # callables(chain, block) run after a block is added locally (mined, merge-mined
+        # or synced) — the P2P layer uses this to announce new tips to peers
+        self.block_listeners: List[Any] = []
 
         # Initialize database
         self._init_db()
@@ -409,6 +412,8 @@ class Chain:
 
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_hash ON blocks(hash)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_timestamp ON blocks(timestamp)")
+        # cumulative proof-of-work per block (hex), filled lazily by chainwork()
+        cursor.execute("CREATE TABLE IF NOT EXISTS chainwork (idx INTEGER PRIMARY KEY, hash TEXT NOT NULL, cum TEXT NOT NULL)")
 
         conn.commit()
         conn.close()
@@ -505,10 +510,12 @@ class Chain:
             encrypted=False,
         )
 
+        # Fixed timestamp: block 1 must be byte-identical on every node, or peers
+        # could never agree on the chain (genesis/network/chain_sync.py).
         fork_block = Block(
             index=1,
             chain_type=self.chain_type,
-            timestamp=datetime.utcnow().isoformat() + "Z",
+            timestamp=ORIGINAL_GENESIS["timestamp"],
             data=fork_data,
             previous_hash=GENESIS_HASH,
             nonce=0,
@@ -656,7 +663,12 @@ class Chain:
                 new_block.nonce += 1
                 new_block._hash = None
 
-        self._store_block(new_block)
+        with self._append_lock:
+            tip = self.get_latest_block()
+            if tip is None or tip.hash != new_block.previous_hash:
+                raise ValueError("stale: chain tip moved while mining")
+            self._store_block(new_block)
+        self._notify(new_block)
         return new_block
 
     def append_block(self, block: Block, expected_previous: str) -> Block:
@@ -668,7 +680,156 @@ class Chain:
             if block.index != latest.index + 1:
                 raise ValueError("bad block index")
             self._store_block(block)
+        self._notify(block)
         return block
+
+    def _notify(self, block: Block):
+        for fn in list(self.block_listeners):
+            try:
+                fn(self, block)
+            except Exception as e:  # a listener must never break block production
+                print(f"[{self.chain_type.value}] block listener error: {e}")
+
+    # ── P2P support (genesis/network/chain_sync.py) ─────────────────────────
+
+    @staticmethod
+    def to_wire(block: Block) -> Dict[str, Any]:
+        """Exact, time-independent block encoding for peers (no stake_value)."""
+        return {
+            "index": block.index,
+            "chain_type": block.chain_type.value,
+            "timestamp": block.timestamp,
+            "data": block.data.to_dict(),
+            "previous_hash": block.previous_hash,
+            "nonce": block.nonce,
+            "node_id": block.node_id,
+            "hash": block.hash,
+        }
+
+    @staticmethod
+    def from_wire(d: Dict[str, Any]) -> Block:
+        """Decode a peer's block. The claimed hash is kept separately; callers must re-check it."""
+        block = Block(
+            index=int(d["index"]),
+            chain_type=ChainType(d["chain_type"]),
+            timestamp=str(d["timestamp"]),
+            data=BlockData.from_dict(d["data"]),
+            previous_hash=str(d["previous_hash"]),
+            nonce=int(d.get("nonce", 0)),
+            node_id=str(d.get("node_id", "")),
+        )
+        block._claimed_hash = str(d.get("hash", ""))
+        return block
+
+    def canonical_base(self) -> Tuple[Block, Block]:
+        """The block 0 and block 1 every node must have (computed, not read from disk)."""
+        home = self.genesis_home
+        tmp = Chain.__new__(Chain)
+        tmp.chain_type = self.chain_type
+        tmp.genesis_home = home
+        stored: List[Block] = []
+        tmp._store_block = stored.append          # capture instead of writing
+        Chain._create_genesis_and_fork(tmp)
+        return stored[0], stored[1]
+
+    def is_canonical_base(self) -> bool:
+        """False for chains created before block 1 was made deterministic: they can't sync."""
+        g, f = self.canonical_base()
+        b0, b1 = self.get_block(0), self.get_block(1)
+        return bool(b0 and b1 and b0.hash == g.hash and b1.hash == f.hash)
+
+    def get_blocks_range(self, start: int, count: int) -> List[Block]:
+        conn = sqlite3.connect(str(self.db_path))
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute("SELECT * FROM blocks WHERE idx >= ? ORDER BY idx LIMIT ?", (start, count)).fetchall()
+        conn.close()
+        out = []
+        for row in rows:
+            b = Block(index=row["idx"], chain_type=ChainType(row["chain_type"]), timestamp=row["timestamp"],
+                      data=BlockData.from_dict(json.loads(row["data"])), previous_hash=row["previous_hash"],
+                      nonce=row["nonce"], node_id=row["node_id"])
+            b._hash = row["hash"]
+            out.append(b)
+        return out
+
+    def aux_history(self, before_index: int, limit: int = 10) -> Tuple[int, List[Tuple[str, int]]]:
+        """(number of merge-mined blocks below before_index, last `limit` of them as (timestamp, target) oldest first)."""
+        conn = sqlite3.connect(str(self.db_path))
+        try:
+            count = conn.execute("SELECT COUNT(*) FROM blocks WHERE idx < ? AND json_extract(data, '$.auxpow') IS NOT NULL",
+                                 (before_index,)).fetchone()[0]
+            rows = conn.execute("SELECT timestamp, json_extract(data, '$.auxpow.target') FROM blocks "
+                                "WHERE idx < ? AND json_extract(data, '$.auxpow') IS NOT NULL ORDER BY idx DESC LIMIT ?",
+                                (before_index, limit)).fetchall()
+        finally:
+            conn.close()
+        return count, [(ts, int(t, 16)) for ts, t in reversed(rows)]
+
+    def get_hashes_range(self, start: int, count: int) -> List[str]:
+        conn = sqlite3.connect(str(self.db_path))
+        rows = conn.execute("SELECT hash FROM blocks WHERE idx >= ? ORDER BY idx LIMIT ?", (start, count)).fetchall()
+        conn.close()
+        return [r[0] for r in rows]
+
+    def replace_from(self, fork_index: int, new_blocks: List[Block], expected_tip: Optional[str] = None) -> List[Block]:
+        """
+        Reorg: drop every block above fork_index and append new_blocks, in ONE sqlite
+        transaction (a crash leaves either the old or the new branch, never a mix).
+        The caller has already validated new_blocks against the chain up to fork_index.
+        Returns the blocks that were removed.
+        """
+        if fork_index < 1:
+            raise ValueError("blocks 0 and 1 are fixed and can never be reorganized")
+        with self._append_lock:
+            removed = self.get_blocks_range(fork_index + 1, 10**9)
+            conn = sqlite3.connect(str(self.db_path))
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                prev = conn.execute("SELECT hash FROM blocks WHERE idx = ?", (fork_index,)).fetchone()
+                if not prev or (new_blocks and new_blocks[0].previous_hash != prev[0]):
+                    raise ValueError("stale: fork point changed")
+                if expected_tip is not None:
+                    tip = conn.execute("SELECT hash FROM blocks ORDER BY idx DESC LIMIT 1").fetchone()
+                    if not tip or tip[0] != expected_tip:
+                        raise ValueError("stale: chain tip moved during sync")
+                conn.execute("DELETE FROM blocks WHERE idx > ?", (fork_index,))
+                conn.execute("DELETE FROM chainwork WHERE idx > ?", (fork_index,))
+                for b in new_blocks:
+                    conn.execute("""INSERT INTO blocks (idx, chain_type, timestamp, data, previous_hash, hash, nonce, node_id, stake_value)
+                                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                 (b.index, b.chain_type.value, b.timestamp, json.dumps(b.data.to_dict()), b.previous_hash,
+                                  b.hash, b.nonce, b.node_id, b.stake_value))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
+        for b in new_blocks:
+            self._notify(b)
+        return removed
+
+    def chainwork(self, index: Optional[int] = None) -> int:
+        """Cumulative work up to and including block `index` (default: tip), cached per block."""
+        from genesis.chains.auxpow import block_work
+        if index is None:
+            index = self.get_height() - 1
+        with self._append_lock:
+            conn = sqlite3.connect(str(self.db_path))
+            try:
+                row = conn.execute("SELECT MAX(c.idx) FROM chainwork c JOIN blocks b ON b.idx = c.idx AND b.hash = c.hash "
+                                   "WHERE c.idx <= ?", (index,)).fetchone()
+                done = row[0] if row and row[0] is not None else -1
+                # drop cache rows that no longer match (shouldn't happen: replace_from clears them)
+                conn.execute("DELETE FROM chainwork WHERE idx > ?", (done,))
+                total = int(conn.execute("SELECT cum FROM chainwork WHERE idx = ?", (done,)).fetchone()[0], 16) if done >= 0 else 0
+                for b in self.get_blocks_range(done + 1, index - done):
+                    total += block_work(b)
+                    conn.execute("INSERT OR REPLACE INTO chainwork(idx, hash, cum) VALUES (?, ?, ?)", (b.index, b.hash, format(total, "x")))
+                conn.commit()
+                return total
+            finally:
+                conn.close()
 
     def verify_block(self, block: Block) -> Tuple[bool, str]:
         """

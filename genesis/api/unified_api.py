@@ -39,7 +39,7 @@ try:
     from fastapi.middleware.cors import CORSMiddleware
     from fastapi.responses import JSONResponse, StreamingResponse, FileResponse, HTMLResponse
     from fastapi.staticfiles import StaticFiles
-    from pydantic import BaseModel
+    from pydantic import BaseModel, Field
     FASTAPI_AVAILABLE = True
 except ImportError:
     FASTAPI_AVAILABLE = False
@@ -122,7 +122,8 @@ API_DIR = str(Path(__file__).parent)
 class MineRequest(BaseModel):
     action: str = "api_mine"
     payload: Dict[str, Any] = {}
-    difficulty: int = 1
+    # ≥1: peers reject zero-difficulty blocks (genesis/network/chain_sync.py); ≤4 keeps a request bounded
+    difficulty: int = Field(1, ge=1, le=4)
 
 class IPFSAddRequest(BaseModel):
     content: str
@@ -310,9 +311,16 @@ def _verify_for_explorer(chain: str, index: int):
 app.include_router(create_explorer_router(lambda: chain_manager, _verify_for_explorer, _aux_info))
 
 
+# ── Peer-to-peer chain sync (genesis/network/chain_sync.py) ──────────────────
+from genesis.network.chain_sync import create_p2p_router, from_env as p2p_from_env  # noqa: E402
+
+p2p_sync = None
+app.include_router(create_p2p_router(lambda: p2p_sync))
+
+
 @app.on_event("startup")
 async def startup():
-    global chain_manager, ipfs_bridge, aux_manager
+    global chain_manager, ipfs_bridge, aux_manager, p2p_sync
     print(f"""
 ╔═══════════════════════════════════════════════════════════════════════════╗
 ║                    ViRtUaL_B0Y Genesis API                                ║
@@ -334,6 +342,13 @@ async def startup():
             ch.aux_enqueue = aux_manager.enqueue
             ch.merge_mining_enforced = aux_manager.mode == "enforce"
     print(f"Merged mining: {aux_manager.mode} (WATTx RPC: {'yes' if aux_manager.rpc else 'no'})")
+
+    p2p_sync = p2p_from_env(chain_manager, aux_manager if aux_manager.mode != "off" else None, GENESIS_HOME)
+    if p2p_sync:
+        p2p_sync.start()
+        if os.environ.get("GENESIS_P2P_LISTEN"):
+            from genesis.network.chain_sync import serve_p2p_only
+            serve_p2p_only(p2p_sync, os.environ["GENESIS_P2P_LISTEN"])
 
     ipfs_bridge = IPFSBridge(genesis_home=GENESIS_HOME, auto_mine=True, difficulty=1)
     print(f"IPFS Available: {ipfs_bridge.ipfs_available}")

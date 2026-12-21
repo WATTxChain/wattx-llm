@@ -144,6 +144,44 @@ What the daemon does, for reference (all on localhost `:8000`):
 
 `GET /auxpow/status` shows targets, queued records and merge-mined counts per chain.
 
+## Peer-to-peer sync between genesis nodes
+
+Run the genesis API on more than one box and the nodes keep all 7 chains in step. The chain
+with the most cumulative proof-of-work wins, and every block from a peer is re-verified before it's
+stored. Settings live in `/etc/ghostboy/genesis.env`. Installs created before this section existed
+need the `GENESIS_P2P_*` lines added by hand (see `setup.sh`).
+
+1. **Expose only the sync endpoints.** `GENESIS_P2P_LISTEN=127.0.0.1:8010` starts a second listener that
+   serves nothing but `/p2p/*`. On the Cloudflare tunnel, add a public hostname such as
+   `genesis-p2p.wattxchange.app` → `http://127.0.0.1:8010`. Keep `:8000` private.
+2. Set `GENESIS_P2P_URL=https://genesis-p2p.wattxchange.app` (used in announcements) and list the
+   other nodes in `GENESIS_PEERS`. Then `sudo systemctl restart ghostboy-genesis`.
+3. Check: `curl -s localhost:8000/p2p/status` lists peers, sync stats and recent log lines.
+
+What a node accepts from a peer:
+
+| Block | Accepted when |
+|---|---|
+| Merge-mined, `native` (solo SHA256d/Scrypt) | always, PoW recomputed locally |
+| Merge-mined, `wattx-chain` | the parent is confirmed by **our** WATTx node (`GENESIS_WATTX_RPC_URL`), otherwise only from `GENESIS_TRUSTED_PEERS` |
+| Merge-mined, `attested` (pool-validated shares) | only from `GENESIS_TRUSTED_PEERS` |
+| Self-mined X25X | proof verifies with ≥ `GENESIS_P2P_MIN_X25X_DIFFICULTY` leading zero bytes (default 1, what the API mines at); never when `GENESIS_MERGE_MINING=enforce` |
+
+Every merge-mined block's target must equal the target computed from the chain's own history, so
+a peer can't make its blocks cheaper. Its timestamp must come after the median of the previous 11
+blocks and be no more than 2 hours ahead. A peer that sends an invalid block is banned for an hour.
+A block this node just can't check (attested, from an untrusted peer) isn't held against the peer.
+The chain stops at the last block it could verify.
+
+Reorgs happen automatically up to `GENESIS_P2P_MAX_REORG` blocks (default 500). Dropped blocks are
+saved to `$GENESIS_HOME/orphans/<chain>/*.json` first, and their records go back into the
+merged-mining queue.
+
+Nodes refuse to peer unless they share the same genesis block, `GENESIS_AUX_BLOCK_SECONDS`, `GENESIS_P2P_MIN_X25X_DIFFICULTY` and
+`GENESIS_MERGE_MINING` mode. **Everything written on-chain is replicated in full to peers.** The
+explorer's field redaction doesn't apply to sync, so keep private data (vaults, GH0ST.MD) off-chain,
+as it is now. To run a private node group, set the same `GENESIS_P2P_KEY` on every member.
+
 ## Operations
 
 ```bash

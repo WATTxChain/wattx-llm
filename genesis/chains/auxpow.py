@@ -79,6 +79,42 @@ TEMPLATE_REFRESH_S = 30
 MAX_TXS_PER_BLOCK = 500
 
 
+# ── consensus: work and difficulty (identical on every node) ────────────────
+
+def block_work(block) -> int:
+    """Expected hashes behind a block; peers pick the branch with the most total work."""
+    if block.index <= 1:
+        return 0                                   # fixed genesis + fork blocks
+    a = block.data.auxpow
+    if a:
+        return (1 << 256) // (int(a["target"], 16) + 1)
+    p = block.data.x25x_proof
+    if p:
+        return 256 ** max(0, int(p.get("difficulty", 0)))   # leading zero BYTES
+    return 256                                     # legacy "00"-prefix sha256 block
+
+
+def next_target(aux_count: int, recent: List[Tuple[str, int]], block_seconds: int) -> int:
+    """
+    Target for the next merge-mined block, derived only from the chain itself.
+      aux_count — merge-mined blocks before the new one
+      recent    — the last ≤RETARGET_INTERVAL of them as (timestamp, target), oldest first
+    Every RETARGET_INTERVAL merge-mined blocks, steer toward block_seconds (clamped 4×).
+    """
+    if aux_count == 0 or not recent:
+        return POW_LIMIT
+    prev = recent[-1][1]
+    if aux_count % RETARGET_INTERVAL != 0 or len(recent) < RETARGET_INTERVAL:
+        return prev
+    window = recent[-RETARGET_INTERVAL:]
+    t0 = datetime.fromisoformat(window[0][0].replace("Z", "+00:00"))
+    t1 = datetime.fromisoformat(window[-1][0].replace("Z", "+00:00"))
+    actual = max(1.0, (t1 - t0).total_seconds())
+    desired = block_seconds * (RETARGET_INTERVAL - 1)
+    ratio = min(4.0, max(0.25, actual / desired))
+    return min(POW_LIMIT, max(1, int(prev * ratio)))
+
+
 # ── hashing helpers ──────────────────────────────────────────────────────────
 
 def sha256d(b: bytes) -> bytes:
@@ -344,13 +380,11 @@ class AuxPowManager:
                 c.execute("INSERT OR IGNORE INTO params(chain, target) VALUES (?, ?)", (chain, format(POW_LIMIT, "064x")))
 
     def target(self, chain: str) -> int:
-        with self._db() as c:
-            row = c.execute("SELECT target FROM params WHERE chain = ?", (chain,)).fetchone()
-        return int(row["target"], 16) if row else POW_LIMIT
-
-    def _set_target(self, chain: str, target: int):
-        with self._db() as c:
-            c.execute("UPDATE params SET target = ? WHERE chain = ?", (format(target, "064x"), chain))
+        """Target for the next block on `chain`, computed from the chain (consensus rule)."""
+        from genesis.chains.multi_chain import ChainType
+        ch = self.cm.get_chain(ChainType(chain))
+        count, recent = ch.aux_history(ch.get_height())
+        return next_target(count, recent, self.block_seconds)
 
     @staticmethod
     def difficulty(target: int) -> float:
@@ -591,31 +625,19 @@ class AuxPowManager:
                     "mode": mode, "parent": parent, "transactions": len(tpl.tx_ids)}
 
     def _maybe_retarget(self, chain: str):
-        """Every RETARGET_INTERVAL merge-mined blocks, steer toward block_seconds (clamped 4×)."""
-        from genesis.chains.multi_chain import ChainType
-        with self._db() as c:
-            total = c.execute("SELECT COUNT(*) FROM used_parents WHERE chain = ?", (chain,)).fetchone()[0]
-        if total < RETARGET_INTERVAL or total % RETARGET_INTERVAL != 0:
-            return
-        ch = self.cm.get_chain(ChainType(chain))
-        recent = [b for b in ch.get_recent_blocks(RETARGET_INTERVAL * 3) if b.data.auxpow]
-        recent.sort(key=lambda b: b.index)
-        if len(recent) < RETARGET_INTERVAL:
-            return
-        window = recent[-RETARGET_INTERVAL:]
-        t0 = datetime.fromisoformat(window[0].timestamp.replace("Z", "+00:00"))
-        t1 = datetime.fromisoformat(window[-1].timestamp.replace("Z", "+00:00"))
-        actual = max(1.0, (t1 - t0).total_seconds())
-        desired = self.block_seconds * (RETARGET_INTERVAL - 1)
-        ratio = min(4.0, max(0.25, actual / desired))
-        old = self.target(chain)
-        new = min(POW_LIMIT, max(1, int(old * ratio)))
-        self._set_target(chain, new)
+        """Retargeting is now a pure function of the chain (next_target); nothing to store."""
+        return
 
-    def verify_stored(self, block) -> Tuple[bool, str]:
-        """Re-verify a stored merge-mined block (explorer). Template/tip/replay checks don't apply."""
+    def verify_stored(self, block, expected_target: Optional[int] = None) -> Tuple[bool, str]:
+        """
+        Re-verify a stored merge-mined block (explorer, P2P sync). Template/tip/replay
+        checks don't apply. With expected_target, the block's declared target must equal
+        the consensus target for its height (P2P: a peer can't pick its own difficulty).
+        """
         a = block.data.auxpow or {}
         try:
+            if expected_target is not None and int(a["target"], 16) != expected_target:
+                return False, "declared target is not the consensus target for this height"
             header = parse_wattx_header(bytes.fromhex(a["header"]))
             # recompute the work hash from the block itself (data without auxpow)
             d = block.data.to_dict()
