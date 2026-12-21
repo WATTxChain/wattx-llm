@@ -11,7 +11,7 @@ contract Deploy is Script {
 
         // Deployer is the initial oracle — update via setOracle() after deploying
         // the Vercel backend wallet.
-        ComputeRegistry registry = new ComputeRegistry(deployer);
+        ComputeRegistry registry = new ComputeRegistry(deployer, deployer);
 
         console.log("ComputeRegistry deployed at:", address(registry));
         console.log("Owner / Oracle:              ", deployer);
