@@ -206,9 +206,12 @@ class Peer:
         self.last_error: Optional[str] = None
 
     def status(self) -> Dict[str, Any]:
+        chains = {c: {"height": v.get("height"), "chainwork": v.get("chainwork")}
+                  for c, v in ((self.last_info or {}).get("chains") or {}).items()}
         return {"url": self.url, "trusted": self.trusted, "configured": self.configured,
                 "last_seen": self.last_seen, "last_error": self.last_error,
-                "banned": self.banned_until > time.time(), "fail_count": self.fail_count}
+                "banned": self.banned_until > time.time(), "fail_count": self.fail_count,
+                "chains": chains}
 
 
 class SyncManager:
