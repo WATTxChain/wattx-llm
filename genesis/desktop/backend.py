@@ -68,7 +68,7 @@ class Config:
     evm_accounts: List[EvmAccount] = field(default_factory=list)
     # sharing hardware with the EV-LLM network (the node agent)
     oracle_api: str = "https://llm-api.wattxchange.app"
-    oracle_site: str = "https://ghostboy.wattxchange.app"
+    oracle_site: str = "https://llm-api.wattxchange.app"   # the oracle serves /contribute too
     agent_token: str = ""
     agent_path: str = str(REPO_DIR / "GH0ST_B0Y" / "webapp" / "public" / "ghostboy-agent.py")
     ollama_url: str = "http://127.0.0.1:11434"
