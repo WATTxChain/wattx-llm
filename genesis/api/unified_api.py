@@ -62,6 +62,7 @@ from genesis.chains.x25x_proof import (
     CHAIN_PROFILES,
 )
 from genesis.chains.ipfs_bridge import IPFSBridge, IPFSResult
+from genesis.chains import oracle_sig
 
 # NFT Trait integration
 try:
@@ -1272,6 +1273,13 @@ async def mine_block(chain_type: str, request: MineRequest):
         raise HTTPException(status_code=404, detail=f"Unknown chain: {chain_type}")
 
     chain = chain_manager.get_chain(ct)
+
+    # Oracle-type records must carry the oracle's signature (genesis/chains/oracle_sig.py),
+    # so nothing else that can reach this API can write records that look like the oracle's.
+    if oracle_sig.enabled() and oracle_sig.is_oracle_record(request.action, request.payload):
+        ok, why = oracle_sig.verify(ct.value, request.action, dict(request.payload), check_age=True)
+        if not ok:
+            raise HTTPException(status_code=403, detail=f"oracle record rejected: {why}")
 
     data = BlockData(
         action=request.action,

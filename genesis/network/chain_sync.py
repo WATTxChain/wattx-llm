@@ -57,6 +57,7 @@ except ImportError:  # sync logic is usable without the web stack
     APIRouter = HTTPException = Query = Request = None
 
 from genesis.chains import auxpow as A
+from genesis.chains import oracle_sig
 from genesis.chains.multi_chain import GENESIS_HASH, Block, Chain, ChainType
 
 PROTOCOL = 1
@@ -139,6 +140,9 @@ class BranchValidator:
         block._hash = computed
         if len(json.dumps(block.data.to_dict())) > MAX_BLOCK_BYTES:
             raise SyncError(f"block {block.index}: too large")
+        ok, why = oracle_sig.check_block(block.chain_type.value, block.data.action, block.data.payload, block.timestamp)
+        if not ok:
+            raise SyncError(f"block {block.index}: {why}")
 
         ts = _parse_ts(block.timestamp)
         median = statistics.median_low([_parse_ts(t) for t in self.mtp])
