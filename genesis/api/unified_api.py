@@ -196,6 +196,48 @@ resource_nodes: Dict[str, Dict[str, Any]] = {}
 resource_configs: Dict[str, ResourceConfig] = {}
 resource_active: Dict[str, bool] = {}
 
+# Resource-sharing state used to live only in memory, so a restart forgot every node,
+# its settings and whether it was sharing. Persist it next to the chains.
+RESOURCE_STATE_FILE = os.path.join(GENESIS_HOME, "resource_state.json")
+
+
+def _save_resource_state() -> None:
+    try:
+        os.makedirs(GENESIS_HOME, exist_ok=True)
+        state = {
+            "nodes": resource_nodes,
+            "configs": {k: v.dict() for k, v in resource_configs.items()},
+            "active": resource_active,
+        }
+        tmp = RESOURCE_STATE_FILE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(state, f, default=str)
+        os.replace(tmp, RESOURCE_STATE_FILE)  # atomic: never a half-written file
+    except Exception as e:  # persistence must never break an API call
+        print(f"[resource] save failed: {e}")
+
+
+def _load_resource_state() -> None:
+    try:
+        with open(RESOURCE_STATE_FILE) as f:
+            state = json.load(f)
+    except FileNotFoundError:
+        return
+    except Exception as e:
+        print(f"[resource] could not read {RESOURCE_STATE_FILE}: {e}")
+        return
+    resource_nodes.update(state.get("nodes", {}))
+    for k, v in state.get("configs", {}).items():
+        try:
+            resource_configs[k] = ResourceConfig(**v)
+        except Exception as e:
+            print(f"[resource] bad saved config for {k}: {e}")
+    resource_active.update({k: bool(v) for k, v in state.get("active", {}).items()})
+    print(f"[resource] restored {len(resource_nodes)} nodes, {sum(resource_active.values())} sharing")
+
+
+_load_resource_state()
+
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # API APPLICATION
@@ -502,6 +544,7 @@ async def register_node(registration: NodeRegistration):
     }
 
     resource_nodes[node_id] = node_info
+    _save_resource_state()
 
     # Record registration on network chain
     network_chain = chain_manager.get_chain(ChainType.NETWORK)
@@ -572,6 +615,7 @@ async def save_config(node_id: str, config: ResourceConfig):
         }
 
     resource_configs[node_id] = config
+    _save_resource_state()
 
     # Record config update on memory chain (config storage)
     memory_chain = chain_manager.get_chain(ChainType.MEMORY)
@@ -633,6 +677,7 @@ async def start_sharing(node_id: str):
     if node_id in resource_nodes:
         resource_nodes[node_id]["status"] = "active"
         resource_nodes[node_id]["started_at"] = datetime.utcnow().isoformat()
+    _save_resource_state()
 
     # Record start event on each enabled chain
     chains_activated = []
@@ -707,6 +752,7 @@ async def stop_sharing(node_id: str):
     if node_id in resource_nodes:
         resource_nodes[node_id]["status"] = "stopped"
         resource_nodes[node_id]["stopped_at"] = datetime.utcnow().isoformat()
+    _save_resource_state()
 
     # Record stop on network chain
     network_chain = chain_manager.get_chain(ChainType.NETWORK)
@@ -790,6 +836,7 @@ async def record_contribution(contribution: ResourceContribution):
         node["total_contributions"][contribution.resource_type] = 0
     node["total_contributions"][contribution.resource_type] += contribution.amount
     node["earned_rewards"] = node.get("earned_rewards", 0) + reward
+    _save_resource_state()
 
     # Mine contribution proof to appropriate chain
     data = BlockData(

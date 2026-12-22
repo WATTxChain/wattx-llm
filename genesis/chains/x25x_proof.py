@@ -452,14 +452,17 @@ class X25XHasher:
 
     @staticmethod
     def _ripemd160(data: bytes) -> bytes:
-        """RIPEMD-160 with fallback for systems where it's disabled"""
-        try:
-            return hashlib.new('ripemd160', data).digest()
-        except ValueError:
-            # Fallback: simulate RIPEMD160 using double SHA256 truncated
-            # This provides similar security properties for our use case
-            h = hashlib.sha256(hashlib.sha256(b'RIPEMD160' + data).digest()).digest()
-            return h[:20]  # RIPEMD160 produces 20 bytes
+        """
+        'ripemd160' slot of X25X: domain-separated double SHA-256, truncated to 20 bytes.
+
+        CONSENSUS: this must give the same bytes on every node. It used to call OpenSSL's
+        RIPEMD-160 when the host had it and fall back to this otherwise — but OpenSSL 3
+        disables RIPEMD-160 on many systems (e.g. Ubuntu 22.04) while others ship it, so
+        two nodes hashed the same block differently and rejected each other's blocks.
+        The fallback is now the rule everywhere (it is what existing blocks were mined with).
+        """
+        h = hashlib.sha256(hashlib.sha256(b'RIPEMD160' + data).digest()).digest()
+        return h[:20]
 
     @staticmethod
     def _keccak256(data: bytes) -> bytes:
